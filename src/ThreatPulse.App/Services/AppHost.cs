@@ -50,9 +50,13 @@ public static class AppHost
         s.AddSingleton<NotificationCenter>();
         s.AddSingleton<AvaloniaShell>();
         s.AddSingleton<IShell>(sp => sp.GetRequiredService<AvaloniaShell>());
+        s.AddSingleton<IFilePicker>(sp => sp.GetRequiredService<AvaloniaShell>());
+        // While AppController.IsGaming is true OS toasts are held and shown as one summary afterwards.
         s.AddSingleton<INotifier>(sp => new CompositeNotifier(
             sp.GetRequiredService<NotificationCenter>(), sp.GetRequiredService<AppController>(), sp.GetRequiredService<IShell>(),
-            options.EnableOsToasts ? CreateOsNotifier(sp.GetRequiredService<AppController>()) : null));
+            options.EnableOsToasts ? CreateOsNotifier(sp.GetRequiredService<AppController>()) : null,
+            isGaming: () => sp.GetRequiredService<AppController>().IsGaming));
+        s.AddSingleton<UpdateService>();
         s.AddSingleton<ModelDownloadService>();
         s.AddSingleton<WindowPlacement>(_ => new WindowPlacement(paths.Root));
         if (options.UseDesignData) s.AddSingleton<IStartupRegistration, NullStartupRegistration>();
@@ -98,6 +102,7 @@ public static class AppHost
         s.AddSingleton<IModelStore>(sp => new FakeModelStore(sp.GetRequiredService<IModelCatalog>(), o.InstalledModels, null, o.DownloadHoldFraction));
         s.AddSingleton<ILocalEngine, FakeLocalEngine>();
         s.AddSingleton<ISummarizerRouter, FakeSummarizerRouter>();
+        s.AddSingleton(FakeAiHooks.Create());
     }
 
 #if REAL_SERVICES
@@ -110,6 +115,8 @@ public static class AppHost
         var modelHttp = new HttpClient { Timeout = Timeout.InfiniteTimeSpan };
         modelHttp.DefaultRequestHeaders.UserAgent.ParseAdd(ua);
         var aiHttp = new HttpClient { Timeout = TimeSpan.FromMinutes(5) };
+        var msrcHttp = new HttpClient { Timeout = TimeSpan.FromMinutes(10) }; // monthly CVRF documents are ~23 MB
+        msrcHttp.DefaultRequestHeaders.UserAgent.ParseAdd(ua);
         aiHttp.DefaultRequestHeaders.UserAgent.ParseAdd(ua);
 
         s.AddLogging(b => b.SetMinimumLevel(LogLevel.Debug).AddProvider(new FileLoggerProvider(paths.LogsDirectory)));
@@ -132,17 +139,44 @@ public static class AppHost
         SeedBundledModels(paths);
         s.AddSingleton<IModelStore>(sp => new ModelStore(paths.ModelsDirectory, sp.GetRequiredService<ModelCatalog>(), modelHttp,
             sp.GetRequiredService<AppSettings>(), _ => sp.GetRequiredService<SettingsService>().Save()));
-        s.AddSingleton<ILocalEngine>(sp => new LlamaServerEngine(sp.GetRequiredService<AppSettings>(), sp.GetRequiredService<IModelStore>(), paths, logger: Log<LlamaServerEngine>(sp)));
+        // Local engine: bundled llama-server, the user's own llama-server + .gguf, or an external server (Ollama / LM Studio / URL).
+        s.AddSingleton(sp =>
+        {
+            var st = sp.GetRequiredService<AppSettings>();
+            var store = sp.GetRequiredService<IModelStore>();
+            var bundled = new LlamaServerEngine(st, store, paths, logger: Log<LlamaServerEngine>(sp));
+            var own = new LlamaServerEngine(st, store, paths.LogsDirectory, AppPaths.EngineDirectory, logger: Log<LlamaServerEngine>(sp))
+            {
+                ServerPathProvider = () => st.OwnLlamaServerPath,
+                ModelPathProvider = () => st.OwnModelPath,
+                LogFileName = "llama-own.log",
+            };
+            var external = new ExternalEngine(st, sp.GetRequiredService<ISecretStore>(), aiHttp, Log<ExternalEngine>(sp));
+            return new LocalEngineSwitch(st, bundled, own, external, Log<LocalEngineSwitch>(sp));
+        });
+        s.AddSingleton<ILocalEngine>(sp => sp.GetRequiredService<LocalEngineSwitch>());
+        // Gaming / full screen: unloads the model, holds AI work and OS toasts, stops UI animations.
+        s.AddSingleton<IFullscreenDetector>(_ => OperatingSystem.IsWindows() ? new WindowsFullscreenDetector() : new NeverBusyDetector());
+        s.AddSingleton(sp => new GamingGuard(sp.GetRequiredService<IFullscreenDetector>(), sp.GetRequiredService<ILocalEngine>(),
+            sp.GetRequiredService<AppSettings>(), logger: Log<GamingGuard>(sp)));
+        s.AddSingleton(new OllamaClient(aiHttp));
 
         // Summarisers
         s.AddSingleton<ISummarizer>(sp => new LocalSummarizer(sp.GetRequiredService<ILocalEngine>(), aiHttp, sp.GetRequiredService<IModelStore>()));
         s.AddSingleton<ISummarizer>(sp => new ClaudeApiSummarizer(aiHttp, sp.GetRequiredService<AppSettings>(), sp.GetRequiredService<ISecretStore>()));
         s.AddSingleton<ISummarizer>(sp => new ClaudeCodeSummarizer(sp.GetRequiredService<AppSettings>()));
+        foreach (var provider in CloudProviderCatalog.All)
+        {
+            var kind = provider.Kind;
+            s.AddSingleton<ISummarizer>(sp => new OpenAiCompatibleSummarizer(kind, aiHttp, sp.GetRequiredService<AppSettings>(), sp.GetRequiredService<ISecretStore>()));
+        }
         s.AddSingleton<ISummarizerRouter>(sp => new SummarizerRouter(sp.GetRequiredService<AppSettings>(), sp.GetServices<ISummarizer>(), Log<SummarizerRouter>(sp)));
         s.AddSingleton(sp => new SummaryWorker(sp.GetRequiredService<ICveRepository>(), sp.GetRequiredService<INewsRepository>(),
-            sp.GetRequiredService<ISummarizerRouter>(), sp.GetRequiredService<AppSettings>(), PowerStatus.IsOnBattery, Log<SummaryWorker>(sp)));
+            sp.GetRequiredService<ISummarizerRouter>(), sp.GetRequiredService<AppSettings>(), PowerStatus.IsOnBattery, Log<SummaryWorker>(sp),
+            isBusy: () => sp.GetRequiredService<GamingGuard>().IsBusy, engine: sp.GetRequiredService<ILocalEngine>()));
         s.AddSingleton(sp => new BriefingService(sp.GetRequiredService<ICveRepository>(), sp.GetRequiredService<INewsRepository>(),
-            sp.GetRequiredService<IBriefingRepository>(), sp.GetRequiredService<ISummarizerRouter>()));
+            sp.GetRequiredService<IBriefingRepository>(), sp.GetRequiredService<ISummarizerRouter>(),
+            logger: Log<BriefingService>(sp), isBusy: () => sp.GetRequiredService<GamingGuard>().IsBusy));
         s.AddSingleton<IBriefingGenerator, RealBriefingGenerator>();
 
         // Feeds + sync
@@ -151,9 +185,11 @@ public static class AppHost
             new NvdClient(feedHttp, () => sp.GetRequiredService<ISecretStore>().Get(SecretNames.NvdApiKey), Log<NvdClient>(sp)),
             new KevClient(feedHttp, Log<KevClient>(sp)), new EpssClient(feedHttp, Log<EpssClient>(sp)), new RssClient(feedHttp, Log<RssClient>(sp)),
             sp.GetRequiredService<ICveRepository>(), sp.GetRequiredService<INewsRepository>(), sp.GetRequiredService<IKeyValueStore>(),
-            () => sp.GetRequiredService<AppSettings>(), logger: Log<SyncEngine>(sp)));
+            () => sp.GetRequiredService<AppSettings>(), logger: Log<SyncEngine>(sp),
+            msrc: new MsrcClient(msrcHttp, Log<MsrcClient>(sp))));
         s.AddSingleton(sp => new SyncScheduler(sp.GetRequiredService<SyncEngine>(), () => sp.GetRequiredService<AppSettings>(), logger: Log<SyncScheduler>(sp)));
         s.AddSingleton(sp => new AlertEngine(() => sp.GetRequiredService<AppSettings>()));
+        s.AddSingleton(sp => RealAiHooks.Create(sp));
         s.AddSingleton<RealSyncService>();
         s.AddSingleton<ISyncService>(sp => sp.GetRequiredService<RealSyncService>());
     }
@@ -211,6 +247,14 @@ public static class AppHost
                 $"It writes noticeably better summaries ({best.SizeBytes / 1_000_000_000.0:0.#} GB download). Open Settings > AI model to download it.",
                 lifetime: TimeSpan.FromMinutes(10));
         }
+
+        // Updates: first check a minute after start, then daily (no-op unless installed by Velopack and a repo URL is set).
+        _ = sp.GetRequiredService<UpdateService>().RunAutoCheckLoopAsync(ct);
+
+        // Gaming / full-screen guard: polls every 10 s; forwards to the UI so toasts are held and animations stop.
+        var guard = sp.GetRequiredService<GamingGuard>();
+        var controller = sp.GetRequiredService<AppController>();
+        guard.BusyChanged += busy => controller.SetGaming(busy);
 
         sp.GetRequiredService<RealSyncService>(); // subscribes to engine events
         sp.GetRequiredService<SyncScheduler>().Start(); // catch-up sync now, then every RefreshMinutes

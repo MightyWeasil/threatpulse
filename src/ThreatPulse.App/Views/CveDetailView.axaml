@@ -1,6 +1,7 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:vm="using:ThreatPulse.App.ViewModels"
+             xmlns:shapes="using:Avalonia.Controls.Shapes"
              x:Class="ThreatPulse.App.Views.CveDetailView"
              x:DataType="vm:CveDetailViewModel">
   <Grid RowDefinitions="Auto,*">
@@ -11,17 +12,17 @@
           <StackPanel Orientation="Horizontal" Spacing="8"><PathIcon Data="{StaticResource IconBack}" /><TextBlock Text="Back" /></StackPanel>
         </Button>
         <StackPanel Orientation="Horizontal" Spacing="10">
-          <TextBlock Text="{Binding CveId}" Classes="mono" FontSize="22" FontWeight="SemiBold" VerticalAlignment="Center" />
-          <Border Classes="pill exploited" IsVisible="{Binding InKev}" Padding="9,4" VerticalAlignment="Center">
+          <TextBlock Text="{Binding CveId}" Classes="mono" FontSize="22" FontWeight="SemiBold" VerticalAlignment="Center" ToolTip.Tip="{DynamicResource Glossary.Cve}" />
+          <Border Classes="pill exploited" IsVisible="{Binding InKev}" Padding="9,4" VerticalAlignment="Center" ToolTip.Tip="{DynamicResource Glossary.Exploited}">
             <StackPanel Orientation="Horizontal" Spacing="5"><PathIcon Data="{StaticResource IconWarning}" Width="11" Height="11" /><TextBlock Text="EXPLOITED" FontSize="11" /></StackPanel>
           </Border>
-          <Border Classes="pill" Background="{Binding SeverityBrush}" Padding="9,4" VerticalAlignment="Center"><TextBlock Text="{Binding SeverityText}" FontSize="12" /></Border>
-          <Border Classes="chip" IsVisible="{Binding HasEpss}" Padding="9,4" VerticalAlignment="Center"><TextBlock Text="{Binding EpssText}" FontSize="12" /></Border>
+          <Border Classes="pill" Background="{Binding SeverityBrush}" Padding="9,4" VerticalAlignment="Center" ToolTip.Tip="{Binding SeverityTip}"><TextBlock Text="{Binding SeverityText}" FontSize="12" /></Border>
+          <Border Classes="chip" IsVisible="{Binding HasEpss}" Padding="9,4" VerticalAlignment="Center" ToolTip.Tip="{DynamicResource Glossary.Epss}"><TextBlock Text="{Binding EpssText}" FontSize="12" /></Border>
         </StackPanel>
         <TextBlock Text="{Binding Heading}" IsVisible="{Binding HasTitle}" FontSize="15" Classes="secondary" TextWrapping="Wrap" />
         <StackPanel Orientation="Horizontal" Spacing="8">
           <Button Classes="btn" Command="{Binding CopyIdCommand}" AutomationProperties.Name="Copy ID"><StackPanel Orientation="Horizontal" Spacing="8"><PathIcon Data="{StaticResource IconCopy}" /><TextBlock Text="Copy ID" /></StackPanel></Button>
-          <Button Classes="btn" Command="{Binding OpenNvdCommand}" AutomationProperties.Name="Open in NVD"><StackPanel Orientation="Horizontal" Spacing="8"><PathIcon Data="{StaticResource IconExternal}" /><TextBlock Text="Open in NVD" /></StackPanel></Button>
+          <Button Classes="btn" Command="{Binding OpenNvdCommand}" AutomationProperties.Name="Open in NVD" ToolTip.Tip="{DynamicResource Glossary.Nvd}"><StackPanel Orientation="Horizontal" Spacing="8"><PathIcon Data="{StaticResource IconExternal}" /><TextBlock Text="Open in NVD" /></StackPanel></Button>
           <Button Classes="btn" Command="{Binding WatchPrimaryVendorCommand}" IsEnabled="{Binding HasVendors}" AutomationProperties.Name="{Binding WatchVendorText}"><StackPanel Orientation="Horizontal" Spacing="8"><PathIcon Data="{StaticResource IconPlus}" /><TextBlock Text="{Binding WatchVendorText}" /></StackPanel></Button>
           <Button Classes="btn" Command="{Binding TogglePinCommand}" AutomationProperties.Name="{Binding PinText}"><StackPanel Orientation="Horizontal" Spacing="8"><PathIcon Data="{StaticResource IconPin}" /><TextBlock Text="{Binding PinText}" /></StackPanel></Button>
           <Button Classes="btn" Command="{Binding ToggleReadCommand}" AutomationProperties.Name="{Binding ReadText}"><StackPanel Orientation="Horizontal" Spacing="8"><PathIcon Data="{StaticResource IconCheck}" /><TextBlock Text="{Binding ReadText}" /></StackPanel></Button>
@@ -37,27 +38,83 @@
             <StackPanel Spacing="6">
               <StackPanel Orientation="Horizontal" Spacing="8">
                 <PathIcon Data="{StaticResource IconWarning}" Width="16" Height="16" />
-                <TextBlock Text="Actively exploited" Classes="h2" />
+                <TextBlock Text="Actively exploited" Classes="h2" ToolTip.Tip="{DynamicResource Glossary.Kev}" />
               </StackPanel>
               <TextBlock Text="{Binding KevText}" Classes="secondary" TextWrapping="Wrap" />
               <TextBlock Text="{Binding KevAction}" IsVisible="{Binding HasKevAction}" TextWrapping="Wrap" />
             </StackPanel>
           </Border>
 
-          <Border Classes="card">
-            <StackPanel Spacing="8">
+          <!-- Fix -->
+          <Border Classes="card" IsVisible="{Binding HasFix}">
+            <StackPanel Spacing="10">
               <StackPanel Orientation="Horizontal" Spacing="8">
-                <PathIcon Data="{StaticResource IconSparkle}" Width="14" Height="14" Foreground="{DynamicResource AccentTextBrush}" />
-                <TextBlock Text="{Binding SummaryByText}" Classes="h2" />
+                <PathIcon Data="{StaticResource IconCheck}" Width="15" Height="15" Foreground="{DynamicResource AccentTextBrush}" />
+                <TextBlock Text="Fix" Classes="h2" ToolTip.Tip="{DynamicResource Glossary.RecommendedAction}" />
               </StackPanel>
-              <TextBlock Text="{Binding SummaryText}" IsVisible="{Binding HasSummary}" TextWrapping="Wrap" FontSize="14" LineHeight="22" />
-              <TextBlock Text="Summary pending. The local model has not processed this CVE yet." IsVisible="{Binding !HasSummary}" Classes="muted" FontStyle="Italic" />
+              <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10" IsVisible="{Binding HasRecommendedAction}">
+                <TextBlock TextWrapping="Wrap" Foreground="{DynamicResource AccentTextBrush}" FontSize="14" VerticalAlignment="Center">
+                  <Run Text="Recommended action:" FontWeight="Bold" /><Run Text=" " /><Run Text="{Binding RecommendedAction}" />
+                </TextBlock>
+                <Border Grid.Column="1" Classes="chip" IsVisible="{Binding IsAiAction}" BorderBrush="{DynamicResource TextMutedBrush}" BorderThickness="1" Padding="6,1" VerticalAlignment="Center" ToolTip.Tip="{DynamicResource Glossary.AiExtracted}">
+                  <TextBlock Text="AI-extracted · verify" />
+                </Border>
+              </Grid>
+              <StackPanel IsVisible="{Binding HasFixRows}" Spacing="0">
+                <Grid ColumnDefinitions="2*,1.2*,1.1*" Margin="0,2,0,6">
+                  <TextBlock Text="PRODUCT" Classes="muted" FontSize="11" FontWeight="SemiBold" />
+                  <TextBlock Grid.Column="1" Text="FIXED IN" Classes="muted" FontSize="11" FontWeight="SemiBold" ToolTip.Tip="{DynamicResource Glossary.FixedVersion}" />
+                  <TextBlock Grid.Column="2" Text="UPDATE (KB)" Classes="muted" FontSize="11" FontWeight="SemiBold" ToolTip.Tip="{DynamicResource Glossary.Kb}" />
+                </Grid>
+                <ItemsControl ItemsSource="{Binding FixRows}">
+                  <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="vm:FixRowViewModel">
+                      <Border BorderBrush="{DynamicResource BorderSoftBrush}" BorderThickness="0,1,0,0" Padding="0,8">
+                        <Grid ColumnDefinitions="2*,1.2*,1.1*" RowDefinitions="Auto,Auto">
+                          <TextBlock Text="{Binding Product}" TextWrapping="Wrap" FontWeight="Medium" Margin="0,0,10,0" />
+                          <TextBlock Grid.Column="1" Text="{Binding FixedIn}" Classes="mono" FontSize="12.5" VerticalAlignment="Center" TextWrapping="Wrap" />
+                          <Button Grid.Column="2" Classes="btn link" Command="{Binding OpenKbCommand}" IsVisible="{Binding HasKb}" HorizontalAlignment="Left" AutomationProperties.Name="{Binding Kb}" ToolTip.Tip="{Binding KbUrl}">
+                            <StackPanel Orientation="Horizontal" Spacing="6"><TextBlock Text="{Binding Kb}" Classes="mono" FontSize="12.5" /><PathIcon Data="{StaticResource IconExternal}" Width="11" Height="11" /></StackPanel>
+                          </Button>
+                          <TextBlock Grid.Column="2" Text="-" Classes="muted" IsVisible="{Binding !HasKb}" />
+                          <TextBlock Grid.Row="1" Grid.ColumnSpan="3" Text="{Binding Note}" IsVisible="{Binding HasNote}" Classes="muted caption" TextWrapping="Wrap" Margin="0,4,0,0" />
+                        </Grid>
+                      </Border>
+                    </DataTemplate>
+                  </ItemsControl.ItemTemplate>
+                </ItemsControl>
+              </StackPanel>
+              <TextBlock Text="{Binding FixSourceText}" IsVisible="{Binding HasFixSource}" Classes="muted caption" TextWrapping="Wrap" />
             </StackPanel>
           </Border>
 
           <Border Classes="card">
             <StackPanel Spacing="8">
-              <TextBlock Text="Description" Classes="h2" />
+              <Grid ColumnDefinitions="*,Auto">
+                <StackPanel Orientation="Horizontal" Spacing="8">
+                  <PathIcon Data="{StaticResource IconSparkle}" Width="14" Height="14" Foreground="{DynamicResource AccentTextBrush}" />
+                  <TextBlock Text="{Binding SummaryHeading}" Classes="h2" ToolTip.Tip="{DynamicResource Glossary.AiSummary}" />
+                </StackPanel>
+                <Button Grid.Column="1" Classes="btn sm" Command="{Binding SummarizeNowCommand}" IsVisible="{Binding !HasSummary}" IsEnabled="{Binding !IsSummarizing}" AutomationProperties.Name="Summarise now"
+                        ToolTip.Tip="Write an AI summary of this CVE right now, using the AI you chose for CVE summaries.">
+                  <StackPanel Orientation="Horizontal" Spacing="8">
+                    <Panel Width="12" Height="12">
+                      <PathIcon Data="{StaticResource IconSparkle}" Width="12" Height="12" IsVisible="{Binding !IsSummarizing}" />
+                      <shapes:Arc Classes="spinner" Classes.running="{Binding SpinnerRunning}" IsVisible="{Binding IsSummarizing}" Width="12" Height="12" StartAngle="0" SweepAngle="270" StrokeThickness="2" Stroke="{DynamicResource AccentTextBrush}" StrokeLineCap="Round" />
+                    </Panel>
+                    <TextBlock Text="{Binding SummarizeButtonText}" />
+                  </StackPanel>
+                </Button>
+              </Grid>
+              <TextBlock Text="{Binding SummaryText}" IsVisible="{Binding HasSummary}" TextWrapping="Wrap" FontSize="14" LineHeight="22" />
+              <TextBlock Text="{Binding NoSummaryText}" IsVisible="{Binding !HasSummary}" Classes="muted" FontStyle="Italic" TextWrapping="Wrap" />
+              <TextBlock Text="{Binding SummaryError}" IsVisible="{Binding SummaryError, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" Foreground="#B91C1C" TextWrapping="Wrap" />
+            </StackPanel>
+          </Border>
+
+          <Border Classes="card">
+            <StackPanel Spacing="8">
+              <TextBlock Text="Original description" Classes="h2" ToolTip.Tip="The text published in the CVE record, exactly as the vendor or NVD wrote it." />
               <SelectableTextBlock Text="{Binding Description}" TextWrapping="Wrap" Classes="secondary" LineHeight="21" />
             </StackPanel>
           </Border>
@@ -66,15 +123,15 @@
             <StackPanel Spacing="12">
               <TextBlock Text="Details" Classes="h2" />
               <Grid ColumnDefinitions="120,*" RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto" >
-                <TextBlock Text="CVSS score" Classes="muted" Margin="0,0,0,10" />
+                <TextBlock Text="CVSS score" Classes="muted" Margin="0,0,0,10" ToolTip.Tip="{DynamicResource Glossary.Cvss}" />
                 <TextBlock Grid.Column="1" Text="{Binding CvssText}" Margin="0,0,0,10" />
-                <TextBlock Grid.Row="1" Text="CVSS vector" Classes="muted" Margin="0,0,0,10" />
+                <TextBlock Grid.Row="1" Text="CVSS vector" Classes="muted" Margin="0,0,0,10" ToolTip.Tip="{DynamicResource Glossary.CvssVector}" />
                 <SelectableTextBlock Grid.Row="1" Grid.Column="1" Text="{Binding CvssVector}" Classes="mono" FontSize="12" TextWrapping="Wrap" Margin="0,0,0,10" />
-                <TextBlock Grid.Row="2" Text="Weakness" Classes="muted" Margin="0,0,0,10" />
+                <TextBlock Grid.Row="2" Text="Weakness" Classes="muted" Margin="0,0,0,10" ToolTip.Tip="{DynamicResource Glossary.Cwe}" />
                 <TextBlock Grid.Row="2" Grid.Column="1" Text="{Binding Cwe}" Margin="0,0,0,10" />
                 <TextBlock Grid.Row="3" Text="Published" Classes="muted" Margin="0,0,0,10" />
                 <TextBlock Grid.Row="3" Grid.Column="1" Text="{Binding PublishedText}" Margin="0,0,0,10" />
-                <TextBlock Grid.Row="4" Text="Vendors" Classes="muted" Margin="0,0,0,10" />
+                <TextBlock Grid.Row="4" Text="Vendors" Classes="muted" Margin="0,0,0,10" ToolTip.Tip="{DynamicResource Glossary.Vendor}" />
                 <ItemsControl Grid.Row="4" Grid.Column="1" ItemsSource="{Binding Vendors}" Margin="0,0,0,10">
                   <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
                   <ItemsControl.ItemTemplate>
@@ -83,7 +140,7 @@
                     </DataTemplate>
                   </ItemsControl.ItemTemplate>
                 </ItemsControl>
-                <TextBlock Grid.Row="5" Text="Products" Classes="muted" />
+                <TextBlock Grid.Row="5" Text="Products" Classes="muted" ToolTip.Tip="{DynamicResource Glossary.Cpe}" />
                 <ItemsControl Grid.Row="5" Grid.Column="1" ItemsSource="{Binding Products}">
                   <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
                   <ItemsControl.ItemTemplate>

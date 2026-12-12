@@ -18,4 +18,5 @@
   <StreamGeometry x:Key="IconWarning">M1 21h22L12 2zm12-3h-2v-2h2zm0-4h-2v-4h2z</StreamGeometry>
   <StreamGeometry x:Key="IconSparkle">M12 2l2.4 6.6L21 11l-6.6 2.4L12 20l-2.4-6.6L3 11l6.6-2.4z</StreamGeometry>
   <StreamGeometry x:Key="IconSend">M2.01 21 23 12 2.01 3 2 10l15 2-15 2z</StreamGeometry>
+  <StreamGeometry x:Key="IconChevronDown">M7.41 8.59 12 13.17l4.59-4.58L18 10l-6 6-6-6z</StreamGeometry>
 </ResourceDictionary>

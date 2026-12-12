@@ -1,3 +1,4 @@
+using ThreatPulse.Core.Data;
 using ThreatPulse.Core.Models;
 
 namespace ThreatPulse.App.DesignData;
@@ -9,6 +10,28 @@ public static class SampleData
         string Desc, string? Summary, bool Kev, double Epss, bool Ransom = false, int KevDaysAgo = 0);
 
     public static IReadOnlyList<CveRecord> Cves(DateTimeOffset now) => Rows.Select(r => ToRecord(r, now)).ToList();
+
+    private sealed record Fix(string Action, string Source, FixedVersion[] Versions);
+
+    /// <summary>Recommended action / fix data for some High and Critical samples (all four sources, incl. one AI-extracted).</summary>
+    private static readonly Dictionary<string, Fix> Fixes = new()
+    {
+        ["CVE-2026-31044"] = new("Install version 7.4.9 or later", "cna",
+            [new("Fortinet", "FortiOS 7.4", "7.4.9"), new("Fortinet", "FortiOS 7.2", "7.2.12"), new("Fortinet", "FortiOS 7.0", "7.0.18", Note: "FortiOS 6.4 and earlier are not fixed; migrate to a supported branch.")]),
+        ["CVE-2026-31190"] = new("Install version 22.7R2.4 or later", "nvd", [new("Ivanti", "Connect Secure", "22.7R2.4")]),
+        ["CVE-2026-30871"] = new("Install update KB5071234", "msrc",
+            [new("Microsoft", "Windows 11 24H2", "10.0.26100.2605", "KB5071234"), new("Microsoft", "Windows 10 22H2", "10.0.19045.5247", "KB5071546"), new("Microsoft", "Windows Server 2022", "10.0.20348.3091", "KB5071544", "Included in the December cumulative update.")]),
+        ["CVE-2026-31221"] = new("Install version 131.0.6778.204 or later", "cna", [new("Google", "Chrome", "131.0.6778.204")]),
+        ["CVE-2026-31302"] = new("Install version 10.1.35 or later", "ai", [new("Apache", "Tomcat", "10.1.35", Note: "Guessed from the description; check the Apache advisory.")]),
+        ["CVE-2026-31377"] = new("Install version 8.0 Update 3d or later", "cna", [new("VMware", "ESXi 8.0", "8.0 U3d"), new("VMware", "ESXi 7.0", "7.0 U3s")]),
+        ["CVE-2026-30512"] = new("Install version 131.0.6778.139 or later", "cna", [new("Google", "Chrome", "131.0.6778.139")]),
+        ["CVE-2026-31105"] = new("Install version 14.1-38.53 or later", "nvd", [new("Citrix", "NetScaler ADC 14.1", "14.1-38.53"), new("Citrix", "NetScaler ADC 13.1", "13.1-55.34")]),
+        ["CVE-2026-31288"] = new("Install version 2.479 or later", "cna", [new("Jenkins", "Core", "2.479")]),
+        ["CVE-2026-31010"] = new("Install version 9.20.3.7 or later", "nvd", [new("Cisco", "ASA", "9.20.3.7")]),
+        ["CVE-2026-30199"] = new("Install version 2025.1.4 or later", "cna", [new("Progress", "MOVEit Transfer", "2025.1.4")]),
+        ["CVE-2026-29871"] = new("Apply mitigations per vendor instructions.", "kev", []),
+        ["CVE-2026-29511"] = new("Install iOS 18.2 or later", "cna", [new("Apple", "iOS", "18.2")]),
+    };
 
     private static CveRecord ToRecord(Row r, DateTimeOffset now)
     {
@@ -39,8 +62,20 @@ public static class SampleData
             SummaryModel = r.Summary is null ? null : "Qwen3.5 2B",
             IsRead = r.HoursAgo > 30,
             IsPinned = r.Id == "CVE-2026-31044",
+            RecommendedAction = Fixes.TryGetValue(r.Id, out var fix) ? fix.Action : null,
+            RecommendedActionSource = fix?.Source,
+            FixedVersions = fix is null ? [] : fix.Versions.ToList(),
         };
     }
+
+    /// <summary>Vendor suggestions with counts (what ICveRepository.GetTopVendorsAsync would return), most common first.</summary>
+    public static IReadOnlyList<VendorCount> TopVendors { get; } =
+    [
+        new("microsoft", 212), new("google", 118), new("linux", 96), new("cisco", 71), new("apple", 64), new("oracle", 58),
+        new("adobe", 47), new("fortinet", 34), new("vmware", 29), new("palo alto networks", 26), new("ivanti", 22), new("citrix", 19),
+        new("sap", 17), new("atlassian", 15), new("juniper", 14), new("sonicwall", 12), new("f5", 12), new("zoho", 9),
+        new("wordpress", 9), new("mozilla", 8), new("apache", 31), new("jenkins", 7), new("gitlab", 7), new("progress", 5), new("dell", 5),
+    ];
 
     public static IReadOnlyList<NewsItem> News(DateTimeOffset now) => NewsRows.Select((n, i) => new NewsItem
     {

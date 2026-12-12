@@ -43,7 +43,7 @@ public sealed class AppSettings
     /// <summary>"Exploited now" column widths in pixels, by column key.</summary>
     public Dictionary<string, double> ExploitedColumnWidths { get; set; } = new();
     /// <summary>GitHub repo URL that hosts Velopack releases, e.g. https://github.com/user/threatpulse. Null = updates off.</summary>
-    public string? UpdateRepoUrl { get; set; }
+    public string? UpdateRepoUrl { get; set; } = "https://github.com/MightyWeasil/threatpulse";
     public bool AutoCheckUpdates { get; set; } = true;
     public List<string> DisabledFeeds { get; set; } = [];
     public bool FirstRunComplete { get; set; }

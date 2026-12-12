@@ -12,6 +12,23 @@ namespace ThreatPulse.App.ViewModels;
 /// "All" shows both stacked (CVEs on top, news below, resizable); "CVEs" or "News" shows one pane full height.
 /// Severity / exploited filters apply to CVEs only; vendor, search and date range apply to both.
 /// </summary>
+/// <summary>One checkbox in the severity flyout.</summary>
+public sealed partial class SeverityOptionViewModel : ObservableObject
+{
+    public SeverityOptionViewModel(Severity severity)
+    {
+        Severity = severity;
+        Label = severity == Severity.None ? "Not scored" : severity.ToString();
+        Brush = Format.SeverityBrush(severity);
+        Tip = Format.SeverityTip(severity);
+    }
+    public Severity Severity { get; }
+    public string Label { get; }
+    public Avalonia.Media.IBrush Brush { get; }
+    public string Tip { get; }
+    [ObservableProperty] private bool _isChecked = true;
+}
+
 public sealed partial class LiveFeedViewModel : ViewModelBase
 {
     private readonly ICveRepository _cves;
@@ -25,9 +42,13 @@ public sealed partial class LiveFeedViewModel : ViewModelBase
     public LiveFeedViewModel(ICveRepository cves, INewsRepository news, AppController controller, IShell shell, ISyncService sync)
     {
         _cves = cves; _news = news; _controller = controller; _shell = shell; _syncSvc = sync;
+        SeverityChoices = new[] { Severity.Critical, Severity.High, Severity.Medium, Severity.Low, Severity.None }
+            .Select(v => new SeverityOptionViewModel(v)).ToList();
+        foreach (var o in SeverityChoices) o.PropertyChanged += OnSeverityChoiceChanged;
         CvePane = new FeedPane("CVEs", FetchCvesAsync, () => EmptyTextFor("CVEs match these filters."));
         NewsPane = new FeedPane("News", FetchNewsAsync, () => EmptyTextFor("news stories in this date range."));
         _controller.ReadChanged += OnReadChanged;
+        _controller.SummaryChanged += _ => OnDataChanged();
         sync.DataChanged += (_, _) => OnDataChanged();
         sync.StateChanged += (_, _) => { CvePane.RaiseEmptyText(); NewsPane.RaiseEmptyText(); };
     }
@@ -36,11 +57,15 @@ public sealed partial class LiveFeedViewModel : ViewModelBase
     public FeedPane NewsPane { get; }
 
     public string[] TypeOptions { get; } = ["All", "CVEs", "News"];
-    public string[] SeverityOptions { get; } = ["Any severity", "Low and up", "Medium and up", "High and up", "Critical only"];
+    /// <summary>Checkboxes of the severity flyout, most severe first.</summary>
+    public IReadOnlyList<SeverityOptionViewModel> SeverityChoices { get; }
     public string[] RangeOptions { get; } = ["24 h", "7 days", "30 days"];
 
     [ObservableProperty] private int _typeIndex;
-    [ObservableProperty] private int _minSeverityIndex;
+    /// <summary>The "Any" checkbox: ticked while every severity (incl. not scored) is ticked.</summary>
+    [ObservableProperty] private bool _anySeverity = true;
+    [ObservableProperty] private string _severityButtonText = "Severity: Any";
+    private bool _severityBusy;
     [ObservableProperty] private bool _exploitedOnly;
     [ObservableProperty] private string _vendor = "";
     [ObservableProperty] private int _rangeIndex = 1;
@@ -69,7 +94,51 @@ public sealed partial class LiveFeedViewModel : ViewModelBase
             if (ShowNews && !NewsPane.Loaded) _ = NewsPane.ReloadAsync();
         }
     }
-    partial void OnMinSeverityIndexChanged(int value) => Schedule(cves: true, news: false);
+    partial void OnAnySeverityChanged(bool value)
+    {
+        if (_severityBusy) return;
+        // "Any" means everything is ticked; unticking it on its own would leave nothing meaningful, so it stays ticked.
+        if (!value && SeverityChoices.All(o => o.IsChecked)) { AnySeverity = true; return; }
+        if (value) SelectSeverities(SeverityChoices.Select(o => o.Severity));
+    }
+
+    private void OnSeverityChoiceChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
+    {
+        if (_severityBusy || e.PropertyName != nameof(SeverityOptionViewModel.IsChecked)) return;
+        var changed = (SeverityOptionViewModel)sender!;
+        // At least one band must stay ticked: ignore the click that would clear the last one.
+        if (SeverityChoices.All(o => !o.IsChecked)) { _severityBusy = true; changed.IsChecked = true; _severityBusy = false; return; }
+        UpdateSeveritySummary();
+        Schedule(cves: true, news: false);
+    }
+
+    /// <summary>Ticks exactly these severities (null/empty = all).</summary>
+    public void SelectSeverities(IEnumerable<Severity> severities)
+    {
+        var set = severities.ToHashSet();
+        if (set.Count == 0) set = SeverityChoices.Select(o => o.Severity).ToHashSet();
+        _severityBusy = true;
+        foreach (var o in SeverityChoices) o.IsChecked = set.Contains(o.Severity);
+        _severityBusy = false;
+        UpdateSeveritySummary();
+        Schedule(cves: true, news: false);
+    }
+
+    /// <summary>null = every severity (no filter), otherwise the ticked set.</summary>
+    public IReadOnlySet<Severity>? SelectedSeverities =>
+        SeverityChoices.All(o => o.IsChecked) ? null : SeverityChoices.Where(o => o.IsChecked).Select(o => o.Severity).ToHashSet();
+
+    private void UpdateSeveritySummary()
+    {
+        var ticked = SeverityChoices.Where(o => o.IsChecked).OrderBy(o => o.Severity == Severity.None ? -1 : (int)o.Severity).ToList();
+        var all = ticked.Count == SeverityChoices.Count;
+        _severityBusy = true;
+        AnySeverity = all;
+        _severityBusy = false;
+        SeverityButtonText = all ? "Severity: Any"
+            : ticked.Count <= 3 ? "Severity: " + string.Join(", ", ticked.Select(o => o.Label))
+            : $"Severity: {ticked.Count} of {SeverityChoices.Count}";
+    }
     partial void OnExploitedOnlyChanged(bool value) => Schedule(cves: true, news: false);
     partial void OnVendorChanged(string value) => Schedule(true, true, 250);
     partial void OnRangeIndexChanged(int value) => Schedule(true, true);
@@ -125,7 +194,7 @@ public sealed partial class LiveFeedViewModel : ViewModelBase
         var since = DateTimeOffset.Now - RangeIndex switch { 0 => TimeSpan.FromHours(24), 1 => TimeSpan.FromDays(7), _ => TimeSpan.FromDays(30) };
         return new FeedQuery(
             IncludeCves: cves, IncludeNews: !cves,
-            MinSeverity: cves ? (Severity)MinSeverityIndex : Severity.None,
+            Severities: cves ? SelectedSeverities : null,
             ExploitedOnly: cves && ExploitedOnly,
             Vendor: string.IsNullOrWhiteSpace(Vendor) ? null : Vendor.Trim(),
             Search: string.IsNullOrWhiteSpace(Search) ? null : Search.Trim(),

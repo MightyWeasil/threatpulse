@@ -10,6 +10,7 @@ using ThreatPulse.App.Services;
 using ThreatPulse.App.ViewModels;
 using ThreatPulse.App.Views;
 using ThreatPulse.Core;
+using ThreatPulse.Core.Models;
 using Xunit;
 
 namespace ThreatPulse.App.Tests;
@@ -18,10 +19,10 @@ namespace ThreatPulse.App.Tests;
 public class ScreenshotTests
 {
     private static string OutDir =>
-        Environment.GetEnvironmentVariable("THREATPULSE_SCREENS") ?? "/home/claude/ThreatPulse/artifacts/screens";
+        Environment.GetEnvironmentVariable("THREATPULSE_SCREENS") ?? Path.Combine(RepoRoot.Find(), "artifacts", "screens");
 
     public static IEnumerable<object[]> Cases =>
-        from page in new[] { "feed", "exploited", "detail", "briefing", "settings", "firstrun" }
+        from page in new[] { "feed", "exploited", "detail", "detail-ms", "detail-original", "briefing", "settings", "firstrun" }
         from theme in new[] { "light", "dark" }
         select new object[] { page, theme };
 
@@ -44,6 +45,14 @@ public class ScreenshotTests
         Assert.NotNull(frame);
         Directory.CreateDirectory(OutDir);
         frame!.Save(Path.Combine(OutDir, $"{page}-{theme}.png"));
+    }
+
+    private static void ScrollHeadingToTop(ScrollViewer sv, Control heading)
+    {
+        Dispatcher.UIThread.RunJobs();
+        var y = heading.TranslatePoint(default, (Visual)sv.Content!)!.Value.Y;
+        sv.Offset = new Vector(0, Math.Max(0, y - 24));
+        Dispatcher.UIThread.RunJobs();
     }
 
     [AvaloniaTheory]
@@ -84,10 +93,28 @@ public class ScreenshotTests
         {
             case "feed":
                 await WaitAsync(() => vm.Feed.CvePane.Items.Count > 0 && vm.Feed.NewsPane.Items.Count > 0);
+                Capture(win, "feed-closed", theme);
+                // Severity flyout open with High + Critical ticked.
+                vm.Feed.SelectSeverities([Severity.High, Severity.Critical]);
+                await WaitAsync(() => vm.Feed.CvePane.Items.All(i => i is CveItemViewModel { Cve.Severity: >= Severity.High }) && vm.Feed.CvePane.Items.Count > 0);
+                var sevButton = win.GetVisualDescendants().OfType<Button>().First(b => b.Name == "SeverityButton");
+                sevButton.Flyout!.ShowAt(sevButton);
+                await WaitAsync(() => false, 250);
                 break;
             case "exploited":
                 vm.NavigateTo(NavPage.Exploited);
                 await WaitAsync(() => vm.Exploited.Items.Count > 0);
+                vm.Exploited.Columns.Set("vendor", 260);
+                vm.Exploited.Columns.Set("cve", 140);
+                await WaitAsync(() => false, 150);
+                break;
+            case "detail-ms":
+                vm.ShowCve("CVE-2026-30871");
+                await WaitAsync(() => vm.Current is CveDetailViewModel { IsLoading: false });
+                break;
+            case "detail-original":
+                vm.ShowCve("CVE-2026-29990");
+                await WaitAsync(() => vm.Current is CveDetailViewModel { IsLoading: false });
                 break;
             case "detail":
                 vm.ShowCve("CVE-2026-31044");
@@ -109,11 +136,30 @@ public class ScreenshotTests
                 vm.Settings.Models[1].DownloadCommand.Execute(null);
                 await WaitAsync(() => vm.Settings.Models[1].Percent > 40, 6000);
                 var sv = win.GetVisualDescendants().OfType<ScrollViewer>().First(x => x.Content is StackPanel);
+                // Cloud AI sample state: a saved key, a successful test and a failed one.
+                vm.Settings.Providers[0].ApiKey = "sk-ant-demo"; vm.Settings.Providers[0].SaveCommand.Execute(null);
+                await vm.Settings.Providers[0].TestCommand.ExecuteAsync(null);
+                vm.Settings.Providers[2].ApiKey = "sk-demo"; vm.Settings.Providers[2].SaveCommand.Execute(null);
+                vm.Settings.Providers[3].Model = "deepseek-reasoner";
                 sv.ScrollToHome();
                 Capture(win, "settings-top", theme);
                 sv.Offset = new Vector(0, 640);
                 Dispatcher.UIThread.RunJobs();
                 Capture(win, "settings-mid", theme);
+                vm.Notifications.Items.Clear();
+                foreach (var (heading, name) in new[] { ("Use my own", "settings-own"), ("Cloud AI (optional)", "settings-cloud"), ("Which AI handles each task", "settings-routing"), ("Watchlist", "settings-watch"), ("General", "settings-general") })
+                {
+                    if (name == "settings-own") { vm.Settings.OwnModeIndex = 0; await vm.Settings.DetectOllamaCommand.ExecuteAsync(null); }
+                    var tb = win.GetVisualDescendants().OfType<TextBlock>().First(t => t.Text == heading);
+                    ScrollHeadingToTop(sv, tb);
+                    Capture(win, name, theme);
+                }
+                vm.Settings.OwnModeIndex = 1; vm.Settings.OwnLlamaServerPath = @"C:\llama.cpp\llama-server.exe"; vm.Settings.OwnModelPath = @"D:\models\qwen3-8b-q4_k_m.gguf";
+                ScrollHeadingToTop(sv, win.GetVisualDescendants().OfType<TextBlock>().First(t => t.Text == "Use my own"));
+                Capture(win, "settings-own-llama", theme);
+                vm.Settings.OwnModeIndex = 2; vm.Settings.ExternalUrl = "http://127.0.0.1:1234/v1"; vm.Settings.ExternalModel = "qwen2.5-7b-instruct";
+                Dispatcher.UIThread.RunJobs();
+                Capture(win, "settings-own-external", theme);
                 sv.ScrollToEnd();
                 vm.Notifications.Post("Claude API key saved", "Stored in Windows Credential Manager.");
                 break;
@@ -134,6 +180,32 @@ public class ScreenshotTests
         var times = feed.CvePane.Items.Select(i => i.When).ToList();
         Assert.Equal(times.OrderByDescending(t => t), times);
         Assert.True(feed.IsSplit && feed.ShowCves && feed.ShowNews);
+
+        // Severity flyout: tick only High + Critical; the query gets exactly that set, news is untouched.
+        var newsAtStart = feed.NewsPane.Items.Count;
+        Assert.Equal("Severity: Any", feed.SeverityButtonText);
+        Assert.Null(feed.SelectedSeverities);
+        feed.SeverityChoices.First(o => o.Severity == Severity.Medium).IsChecked = false;
+        feed.SeverityChoices.First(o => o.Severity == Severity.Low).IsChecked = false;
+        feed.SeverityChoices.First(o => o.Severity == Severity.None).IsChecked = false;
+        Assert.Equal("Severity: High, Critical", feed.SeverityButtonText);
+        Assert.False(feed.AnySeverity);
+        Assert.Equal(new HashSet<Severity> { Severity.High, Severity.Critical }, feed.SelectedSeverities);
+        await WaitAsync(() => feed.CvePane.Items.Count > 0 && feed.CvePane.Items.All(i => i is CveItemViewModel { Cve.Severity: >= Severity.High }));
+        Assert.All(feed.CvePane.Items, i => Assert.True(((CveItemViewModel)i).Cve.Severity >= Severity.High));
+        Assert.Equal(newsAtStart, feed.NewsPane.Items.Count);
+        // "Not scored" alone shows only unscored CVEs; the last ticked box cannot be cleared.
+        feed.SelectSeverities([Severity.None]);
+        await WaitAsync(() => feed.CvePane.Items.Count > 0 && feed.CvePane.Items.All(i => i is CveItemViewModel { Cve.Severity: Severity.None }));
+        Assert.Equal("Severity: Not scored", feed.SeverityButtonText);
+        feed.SeverityChoices.First(o => o.Severity == Severity.None).IsChecked = false;
+        Assert.True(feed.SeverityChoices.First(o => o.Severity == Severity.None).IsChecked);
+        // "Any" ticks everything again and clears the filter.
+        feed.AnySeverity = true;
+        Assert.All(feed.SeverityChoices, o => Assert.True(o.IsChecked));
+        Assert.Null(feed.SelectedSeverities);
+        Assert.Equal("Severity: Any", feed.SeverityButtonText);
+        await WaitAsync(() => feed.CvePane.Items.Count > 0);
 
         // Exploited filter narrows CVEs only; news pane is untouched.
         var newsBefore = feed.NewsPane.Items.Count;

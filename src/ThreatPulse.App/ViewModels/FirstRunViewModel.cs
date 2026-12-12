@@ -11,14 +11,12 @@ namespace ThreatPulse.App.ViewModels;
 public sealed partial class VendorPickViewModel(string name) : ObservableObject
 {
     public string Name { get; } = name;
+    public string Tooltip => $"Watch {name}: alert me about exploited or critical {name} CVEs.";
     [ObservableProperty] private bool _isSelected;
 }
 
 public sealed partial class FirstRunViewModel : ViewModelBase
 {
-    private static readonly string[] SuggestedVendors =
-        ["Microsoft", "Google", "Apple", "Cisco", "Fortinet", "Palo Alto Networks", "Ivanti", "VMware", "Citrix", "Linux", "Oracle", "Adobe"];
-
     private readonly SettingsService _settings;
     private readonly IWatchlistRepository _watch;
     private readonly ModelDownloadService _dl;
@@ -32,7 +30,7 @@ public sealed partial class FirstRunViewModel : ViewModelBase
         _recommended = catalog.Recommended(hw);
         _model = catalog.Default;
         HardwareText = DescribeHw(hw);
-        foreach (var v in SuggestedVendors) Vendors.Add(new VendorPickViewModel(v));
+        foreach (var v in VendorCatalog.Common) Vendors.Add(new VendorPickViewModel(v));
     }
 
     public ObservableCollection<VendorPickViewModel> Vendors { get; } = [];

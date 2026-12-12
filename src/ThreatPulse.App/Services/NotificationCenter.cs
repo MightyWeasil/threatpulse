@@ -8,67 +8,140 @@ namespace ThreatPulse.App.Services;
 
 public sealed partial class InAppNotification : ObservableObject
 {
-    public InAppNotification(string title, string body, string? cveId, bool isAlert, Action<InAppNotification> dismiss, Action<string>? open)
+    public InAppNotification(string title, string body, string? cveId, bool isAlert, Action<InAppNotification> dismiss, Action<string>? open,
+        TimeSpan lifetime, string? actionText = null, Action? action = null)
     {
-        Title = title; Body = body; CveId = cveId; IsAlert = isAlert;
+        Title = title; Body = body; CveId = cveId; IsAlert = isAlert; Lifetime = lifetime;
+        ActionText = actionText;
         DismissCommand = new RelayCommand(() => dismiss(this));
         OpenCommand = new RelayCommand(() => { if (cveId is not null) open?.Invoke(cveId); dismiss(this); });
+        ActionCommand = new RelayCommand(() => { action?.Invoke(); dismiss(this); });
     }
     public string Title { get; }
     public string Body { get; }
     public string? CveId { get; }
     public bool IsAlert { get; }
+    public TimeSpan Lifetime { get; }
+    /// <summary>When it disappears; null until the notification has been on screen (the clock only runs while the window is visible).</summary>
+    public DateTime? ExpiresAt { get; set; }
+    public string? ActionText { get; }
+    public bool HasAction => !string.IsNullOrEmpty(ActionText);
     public bool HasBody => !string.IsNullOrWhiteSpace(Body);
     public IRelayCommand DismissCommand { get; }
     public IRelayCommand OpenCommand { get; }
+    public IRelayCommand ActionCommand { get; }
 }
 
-/// <summary>In-app notification area (overlay at top-right of the main window).</summary>
+/// <summary>
+/// In-app notification area (overlay at top-right of the main window).
+/// One shared 1 s expiry timer runs only while the window is visible and there is something to expire,
+/// so a hidden or minimised window (or a game in front) has no UI timer running at all.
+/// </summary>
 public sealed class NotificationCenter
 {
     private readonly AppController _controller;
-    public NotificationCenter(AppController controller) => _controller = controller;
+    private readonly DispatcherTimer _expiry = new() { Interval = TimeSpan.FromSeconds(1) };
+
+    public NotificationCenter(AppController controller)
+    {
+        _controller = controller;
+        _expiry.Tick += (_, _) => Sweep();
+        _controller.AnimationsEnabledChanged += _ => Dispatcher.UIThread.Post(Update);
+    }
 
     public ObservableCollection<InAppNotification> Items { get; } = [];
+    /// <summary>True while the expiry timer is ticking (for tests).</summary>
+    public bool TimerRunning => _expiry.IsEnabled;
 
-    public void Post(string title, string body = "", string? cveId = null, bool isAlert = false, TimeSpan? lifetime = null)
+    public void Post(string title, string body = "", string? cveId = null, bool isAlert = false, TimeSpan? lifetime = null,
+        string? actionText = null, Action? action = null)
     {
         void Do()
         {
-            var n = new InAppNotification(title, body, cveId, isAlert, x => Items.Remove(x), _controller.OpenCve);
+            var n = new InAppNotification(title, body, cveId, isAlert, Remove, _controller.OpenCve,
+                lifetime ?? TimeSpan.FromSeconds(isAlert ? 10 : 4), actionText, action);
             Items.Add(n);
             while (Items.Count > 4) Items.RemoveAt(0);
-            var timer = new DispatcherTimer { Interval = lifetime ?? TimeSpan.FromSeconds(isAlert ? 10 : 4) };
-            timer.Tick += (_, _) => { timer.Stop(); Items.Remove(n); };
-            timer.Start();
+            Update();
         }
         if (Dispatcher.UIThread.CheckAccess()) Do(); else Dispatcher.UIThread.Post(Do);
     }
 
     public void Post(Alert alert) => Post(alert.Title, alert.Body, alert.CveId, isAlert: true);
+
+    private void Remove(InAppNotification n) { Items.Remove(n); Update(); }
+
+    /// <summary>Starts/stops the timer and starts the clock of notifications that were waiting for the window.</summary>
+    private void Update()
+    {
+        var visible = _controller.AnimationsEnabled; // window shown, not minimised, not gaming
+        if (visible)
+            foreach (var n in Items) n.ExpiresAt ??= DateTime.UtcNow + n.Lifetime;
+        else
+            foreach (var n in Items) n.ExpiresAt = null; // clock pauses while nobody can see it
+        var want = visible && Items.Count > 0;
+        if (want && !_expiry.IsEnabled) _expiry.Start();
+        else if (!want && _expiry.IsEnabled) _expiry.Stop();
+    }
+
+    private void Sweep()
+    {
+        var now = DateTime.UtcNow;
+        foreach (var n in Items.Where(n => n.ExpiresAt is { } t && t <= now).ToList()) Items.Remove(n);
+        Update();
+    }
 }
 
-/// <summary>Fans an alert out to the in-app area and (when the window is not in front) the OS toast.</summary>
+/// <summary>
+/// Fans an alert out to the in-app area and (when the window is not in front) the OS toast.
+/// While gaming (isGaming() true) OS toasts are queued, not shown; when gaming ends one summary toast
+/// ("3 alerts while you were busy") replaces them. Call <see cref="FlushIfIdle"/> when the gaming flag drops
+/// (AppController.GamingChanged does this automatically).
+/// </summary>
 public sealed class CompositeNotifier : INotifier
 {
     private readonly NotificationCenter _center;
     private readonly AppController _controller;
     private readonly IShell _shell;
     private readonly INotifier? _os;
+    private readonly Func<bool> _isGaming;
+    private readonly List<Alert> _held = [];
 
-    public CompositeNotifier(NotificationCenter center, AppController controller, IShell shell, INotifier? os)
+    public CompositeNotifier(NotificationCenter center, AppController controller, IShell shell, INotifier? os, Func<bool>? isGaming = null)
     {
-        _center = center; _controller = controller; _shell = shell; _os = os;
+        _center = center; _controller = controller; _shell = shell; _os = os; _isGaming = isGaming ?? (() => false);
+        _controller.GamingChanged += gaming => { if (!gaming) FlushIfIdle(); };
     }
+
+    /// <summary>Alerts waiting for the game to end.</summary>
+    public int HeldCount { get { lock (_held) return _held.Count; } }
 
     public void Show(Alert alert)
     {
         if (_controller.AlertsPaused) return;
         _center.Post(alert);
-        if (_os is not null && !_shell.IsMainWindowActive)
-        {
-            try { _os.Show(alert); } catch (Exception) { /* toast failures must never crash the app */ }
-        }
+        if (_os is null || _shell.IsMainWindowActive) return;
+        if (_isGaming()) { lock (_held) _held.Add(alert); return; }
+        FlushIfIdle();
+        Send(alert);
+    }
+
+    /// <summary>Shows what was held back (one toast per alert if single, otherwise one summary) once gaming is over.</summary>
+    public void FlushIfIdle()
+    {
+        if (_isGaming()) return;
+        List<Alert> batch;
+        lock (_held) { batch = [.. _held]; _held.Clear(); }
+        if (batch.Count == 0 || _os is null) return;
+        if (batch.Count == 1) { Send(batch[0]); return; }
+        var cve = batch.Select(a => a.CveId).Distinct().Count() == 1 ? batch[0].CveId : null;
+        Send(new Alert(AlertKind.BigNews, $"{batch.Count} alerts while you were busy",
+            string.Join("; ", batch.Take(3).Select(a => a.Title)) + (batch.Count > 3 ? "…" : ""), cve));
+    }
+
+    private void Send(Alert alert)
+    {
+        try { _os?.Show(alert); } catch (Exception) { /* toast failures must never crash the app */ }
     }
 
     public void ShowTest(Alert alert)

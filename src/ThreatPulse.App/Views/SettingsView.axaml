@@ -15,8 +15,8 @@
       <Border Classes="card">
         <StackPanel Spacing="12">
           <StackPanel Spacing="2">
-            <TextBlock Text="AI model" Classes="h2" />
-            <TextBlock Text="Summaries run on a model stored on this PC. Nothing is sent anywhere unless you connect Claude below." Classes="muted" TextWrapping="Wrap" />
+            <TextBlock Text="AI model" Classes="h2" ToolTip.Tip="{DynamicResource Glossary.LocalAi}" />
+            <TextBlock Text="Summaries run on a model on this PC. Nothing is sent anywhere unless you connect a cloud AI below." Classes="muted" TextWrapping="Wrap" />
           </StackPanel>
           <Border Classes="chip" Padding="10,6" CornerRadius="8" HorizontalAlignment="Left">
             <StackPanel Orientation="Horizontal" Spacing="8">
@@ -32,8 +32,8 @@
                   <Grid ColumnDefinitions="*,Auto" ColumnSpacing="16">
                     <StackPanel Spacing="4">
                       <StackPanel Orientation="Horizontal" Spacing="8">
-                        <TextBlock Text="{Binding Name}" FontWeight="SemiBold" FontSize="14" VerticalAlignment="Center" />
-                        <Border Classes="pill" Background="{DynamicResource AccentBrush}" IsVisible="{Binding IsRecommended}" VerticalAlignment="Center">
+                        <TextBlock Text="{Binding Name}" FontWeight="SemiBold" FontSize="14" VerticalAlignment="Center" ToolTip.Tip="{Binding TierTip}" />
+                        <Border Classes="pill" Background="{DynamicResource AccentBrush}" IsVisible="{Binding IsRecommended}" VerticalAlignment="Center" ToolTip.Tip="{DynamicResource Glossary.ModelRecommended}">
                           <TextBlock Text="Recommended for this PC" Foreground="{DynamicResource AccentFgBrush}" />
                         </Border>
                         <Border Classes="chip" Background="{DynamicResource AccentSoftBrush}" BorderBrush="{DynamicResource AccentTextBrush}" BorderThickness="1" IsVisible="{Binding IsActive}" VerticalAlignment="Center">
@@ -68,39 +68,139 @@
               </DataTemplate>
             </ItemsControl.ItemTemplate>
           </ItemsControl>
-          <CheckBox IsChecked="{Binding PauseAiOnBattery}" Content="Pause AI processing when on battery power" />
+
+          <!-- Use my own -->
+          <Border Background="{DynamicResource SurfaceAltBrush}" CornerRadius="8" Padding="14,12" Margin="0,0,0,0">
+            <StackPanel Spacing="10">
+              <StackPanel Orientation="Horizontal" Spacing="8">
+                <TextBlock Text="Use my own" FontWeight="SemiBold" FontSize="14" VerticalAlignment="Center" ToolTip.Tip="{DynamicResource Glossary.OwnModel}" />
+                <Border Classes="chip" Background="{DynamicResource AccentSoftBrush}" BorderBrush="{DynamicResource AccentTextBrush}" BorderThickness="1" IsVisible="{Binding OwnInUse}" VerticalAlignment="Center">
+                  <TextBlock Text="{Binding OwnInUseText}" Foreground="{DynamicResource AccentTextBrush}" FontWeight="SemiBold" />
+                </Border>
+              </StackPanel>
+              <TextBlock Text="Already run Ollama, llama.cpp or LM Studio? Use that instead of the built-in model." Classes="secondary" TextWrapping="Wrap" />
+              <ListBox Classes="seg" ItemsSource="{Binding OwnModes}" SelectedIndex="{Binding OwnModeIndex}" HorizontalAlignment="Left" AutomationProperties.Name="Kind of local AI" />
+
+              <StackPanel Spacing="8" IsVisible="{Binding IsOllamaMode}">
+                <Grid ColumnDefinitions="140,*,Auto" ColumnSpacing="8" Classes="row">
+                  <TextBlock Text="Ollama address" Classes="label" ToolTip.Tip="{DynamicResource Glossary.Ollama}" />
+                  <TextBox Grid.Column="1" Text="{Binding OllamaUrl}" Watermark="http://127.0.0.1:11434" AutomationProperties.Name="Ollama address" />
+                  <Button Grid.Column="2" Classes="btn" Command="{Binding DetectOllamaCommand}" IsEnabled="{Binding !IsDetecting}" Content="Detect" AutomationProperties.Name="Detect Ollama" ToolTip.Tip="Ask Ollama which models you have installed." />
+                </Grid>
+                <Grid ColumnDefinitions="140,*" ColumnSpacing="8" Classes="row">
+                  <TextBlock Text="Model" Classes="label" />
+                  <ComboBox Grid.Column="1" ItemsSource="{Binding OllamaModels}" SelectedItem="{Binding SelectedOllamaModel}" PlaceholderText="Press Detect to list your models" HorizontalAlignment="Stretch" AutomationProperties.Name="Ollama model" />
+                </Grid>
+                <TextBlock Text="{Binding OllamaStatus}" Classes="muted caption" TextWrapping="Wrap" Margin="148,0,0,0" IsVisible="{Binding OllamaStatus, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+              </StackPanel>
+
+              <StackPanel Spacing="8" IsVisible="{Binding IsOwnLlamaMode}">
+                <Grid ColumnDefinitions="140,*,Auto" ColumnSpacing="8" Classes="row">
+                  <TextBlock Text="llama-server" Classes="label" ToolTip.Tip="{DynamicResource Glossary.OwnLlama}" />
+                  <TextBox Grid.Column="1" Text="{Binding OwnLlamaServerPath}" Watermark="Path to llama-server.exe" AutomationProperties.Name="llama-server path" />
+                  <Button Grid.Column="2" Classes="btn" Command="{Binding BrowseLlamaServerCommand}" Content="Browse…" AutomationProperties.Name="Browse for llama-server" />
+                </Grid>
+                <Grid ColumnDefinitions="140,*,Auto" ColumnSpacing="8" Classes="row">
+                  <TextBlock Text="Model file (.gguf)" Classes="label" />
+                  <TextBox Grid.Column="1" Text="{Binding OwnModelPath}" Watermark="Path to a .gguf model" AutomationProperties.Name="Model file path" />
+                  <Button Grid.Column="2" Classes="btn" Command="{Binding BrowseModelCommand}" Content="Browse…" AutomationProperties.Name="Browse for model file" />
+                </Grid>
+              </StackPanel>
+
+              <StackPanel Spacing="8" IsVisible="{Binding IsExternalMode}">
+                <Grid ColumnDefinitions="140,*" ColumnSpacing="8" Classes="row">
+                  <TextBlock Text="Server address" Classes="label" ToolTip.Tip="{DynamicResource Glossary.ExternalServer}" />
+                  <TextBox Grid.Column="1" Text="{Binding ExternalUrl}" Watermark="http://127.0.0.1:1234/v1" AutomationProperties.Name="Server address" />
+                </Grid>
+                <Grid ColumnDefinitions="140,*" ColumnSpacing="8" Classes="row">
+                  <TextBlock Text="Model name" Classes="label" ToolTip.Tip="{DynamicResource Glossary.ModelName}" />
+                  <TextBox Grid.Column="1" Text="{Binding ExternalModel}" Watermark="e.g. qwen2.5-7b-instruct" AutomationProperties.Name="Model name" />
+                </Grid>
+                <Grid ColumnDefinitions="140,*" ColumnSpacing="8" Classes="row">
+                  <TextBlock Text="API key (optional)" Classes="label" ToolTip.Tip="{DynamicResource Glossary.ApiKey}" />
+                  <TextBox Grid.Column="1" Text="{Binding ExternalApiKey}" PasswordChar="•" Watermark="Only if the server needs one" AutomationProperties.Name="Server API key" />
+                </Grid>
+              </StackPanel>
+
+              <StackPanel Orientation="Horizontal" Spacing="12">
+                <Button Classes="btn primary" Command="{Binding UseOwnCommand}" AutomationProperties.Name="Use this"><TextBlock Text="Use this" /></Button>
+                <TextBlock Text="{Binding OwnStatus}" Classes="secondary" VerticalAlignment="Center" TextWrapping="Wrap" />
+              </StackPanel>
+            </StackPanel>
+          </Border>
+
+          <StackPanel Spacing="4" Margin="0,6,0,0">
+            <CheckBox IsChecked="{Binding PauseAiOnBattery}" Content="Pause AI processing when on battery power" ToolTip.Tip="{DynamicResource Glossary.PauseOnBattery}" />
+            <CheckBox IsChecked="{Binding PauseAiWhileGaming}" Content="Pause AI while gaming or full screen" ToolTip.Tip="{DynamicResource Glossary.PauseWhileGaming}" />
+            <StackPanel ToolTip.Tip="{DynamicResource Glossary.UseGpu}">
+              <CheckBox IsChecked="{Binding UseGpuForLocalAi}" Content="Use graphics card for local AI" />
+              <TextBlock Text="Off = slower summaries, games keep the whole GPU." Classes="muted caption" Margin="28,0,0,0" TextWrapping="Wrap" />
+            </StackPanel>
+            <Grid ColumnDefinitions="260,200" Classes="row" Margin="0,6,0,0" ToolTip.Tip="{DynamicResource Glossary.IdleUnload}">
+              <TextBlock Text="Unload model after idle for" Classes="label" />
+              <ComboBox Grid.Column="1" ItemsSource="{Binding IdleUnloadOptions}" SelectedItem="{Binding IdleUnload}" HorizontalAlignment="Stretch" AutomationProperties.Name="Unload model after idle minutes" />
+            </Grid>
+          </StackPanel>
         </StackPanel>
       </Border>
 
-      <!-- Claude -->
+      <!-- Cloud AI -->
       <Border Classes="card">
         <StackPanel Spacing="14">
           <StackPanel Spacing="2">
-            <TextBlock Text="Claude (optional)" Classes="h2" />
-            <TextBlock Text="Use Claude for higher-quality briefings and answers. Your API key is stored in Windows Credential Manager, never in the settings file." Classes="muted" TextWrapping="Wrap" />
+            <TextBlock Text="Cloud AI (optional)" Classes="h2" ToolTip.Tip="{DynamicResource Glossary.CloudAi}" />
+            <TextBlock Text="Use a cloud AI for higher-quality briefings and answers. Your keys are stored in Windows Credential Manager, never in the settings file." Classes="muted" TextWrapping="Wrap" />
+            <TextBlock Text="Uses API keys only. ChatGPT/Claude chat subscriptions can't be used by other apps." Classes="muted" TextWrapping="Wrap" />
           </StackPanel>
-          <Grid ColumnDefinitions="200,*,Auto" ColumnSpacing="8" Classes="row">
-            <TextBlock Text="Anthropic API key" Classes="label" />
-            <TextBox Grid.Column="1" Text="{Binding ClaudeApiKey}" PasswordChar="•" Watermark="sk-ant-..." AutomationProperties.Name="Anthropic API key" />
-            <Button Grid.Column="2" Classes="btn" Command="{Binding SaveClaudeKeyCommand}" Content="Save" />
-          </Grid>
-          <CheckBox IsChecked="{Binding UseClaudeCode}" Content="Use Claude Code if installed (runs on your own Claude login)" />
+          <ItemsControl ItemsSource="{Binding Providers}">
+            <ItemsControl.ItemTemplate>
+              <DataTemplate x:DataType="vm:CloudProviderViewModel">
+                <Border Background="{DynamicResource SurfaceAltBrush}" CornerRadius="8" Padding="14,10,14,12" Margin="0,0,0,8">
+                  <StackPanel Spacing="8">
+                    <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="10">
+                      <Ellipse Classes="dot" Classes.ok="{Binding StatusKind, Converter={x:Static ObjectConverters.Equal}, ConverterParameter=ok}"
+                               Classes.busy="{Binding StatusKind, Converter={x:Static ObjectConverters.Equal}, ConverterParameter=busy}"
+                               Classes.saved="{Binding StatusKind, Converter={x:Static ObjectConverters.Equal}, ConverterParameter=saved}"
+                               Classes.bad="{Binding StatusKind, Converter={x:Static ObjectConverters.Equal}, ConverterParameter=bad}" VerticalAlignment="Center" ToolTip.Tip="{Binding StatusText}" />
+                      <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="10">
+                        <TextBlock Text="{Binding Name}" FontWeight="SemiBold" FontSize="14" VerticalAlignment="Center" />
+                        <TextBlock Text="{Binding Description}" Classes="muted caption" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                      </StackPanel>
+                      <Button Grid.Column="2" Classes="btn link" Command="{Binding GetKeyCommand}" IsVisible="{Binding HasKeyLink}" AutomationProperties.Name="{Binding KeyLinkText}">
+                        <StackPanel Orientation="Horizontal" Spacing="6"><TextBlock Text="{Binding KeyLinkText}" FontWeight="Medium" /><PathIcon Data="{StaticResource IconExternal}" Width="11" Height="11" /></StackPanel>
+                      </Button>
+                    </Grid>
+                    <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8" IsVisible="{Binding NeedsKey}" ToolTip.Tip="{DynamicResource Glossary.ApiKey}">
+                      <TextBox Text="{Binding ApiKey}" PasswordChar="•" Watermark="{Binding KeyPlaceholder}" AutomationProperties.Name="{Binding Name, StringFormat='{}{0} API key'}" />
+                      <Button Grid.Column="1" Classes="btn" Command="{Binding SaveCommand}" Content="Save" AutomationProperties.Name="Save key" />
+                      <Button Grid.Column="2" Classes="btn" Command="{Binding TestCommand}" IsEnabled="{Binding !IsTesting}" Content="Test" AutomationProperties.Name="Test connection" />
+                    </Grid>
+                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8" IsVisible="{Binding !NeedsKey}">
+                      <TextBlock Text="{Binding Hint}" Classes="secondary caption" VerticalAlignment="Center" TextWrapping="Wrap" />
+                      <Button Grid.Column="1" Classes="btn" Command="{Binding TestCommand}" IsEnabled="{Binding !IsTesting}" Content="Test" AutomationProperties.Name="Test connection" />
+                    </Grid>
+                    <Grid ColumnDefinitions="*,2*" ColumnSpacing="12" IsVisible="{Binding HasModelBox}">
+                      <TextBox Text="{Binding Model}" Watermark="{Binding DefaultModel}" AutomationProperties.Name="{Binding Name, StringFormat='{}{0} model name'}" ToolTip.Tip="{DynamicResource Glossary.ModelName}" />
+                      <TextBlock Grid.Column="1" Text="{Binding StatusText}" Classes="muted caption" VerticalAlignment="Center" TextWrapping="Wrap" />
+                    </Grid>
+                    <TextBlock Text="{Binding StatusText}" Classes="muted caption" TextWrapping="Wrap" IsVisible="{Binding !HasModelBox}" />
+                  </StackPanel>
+                </Border>
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
           <StackPanel Spacing="8">
-            <TextBlock Text="Which AI handles each task" Classes="h3" />
+            <TextBlock Text="Which AI handles each task" Classes="h3" ToolTip.Tip="{DynamicResource Glossary.Routing}" />
             <ItemsControl ItemsSource="{Binding Routing}">
               <ItemsControl.ItemTemplate>
                 <DataTemplate x:DataType="vm:RoutingRowViewModel">
                   <Grid ColumnDefinitions="200,220" Margin="0,0,0,8">
                     <TextBlock Text="{Binding Label}" Classes="label" />
-                    <ComboBox Grid.Column="1" ItemsSource="{Binding Options}" SelectedItem="{Binding Selected}" HorizontalAlignment="Stretch" />
+                    <ComboBox Grid.Column="1" ItemsSource="{Binding Options}" SelectedItem="{Binding Selected}" HorizontalAlignment="Stretch" AutomationProperties.Name="{Binding Label}" />
                   </Grid>
                 </DataTemplate>
               </ItemsControl.ItemTemplate>
             </ItemsControl>
-          </StackPanel>
-          <StackPanel Orientation="Horizontal" Spacing="12">
-            <Button Classes="btn" Command="{Binding TestConnectionCommand}" IsEnabled="{Binding !IsTesting}" Content="Test connection" />
-            <TextBlock Text="{Binding TestResult}" Classes="secondary" VerticalAlignment="Center" />
           </StackPanel>
         </StackPanel>
       </Border>
@@ -110,20 +210,20 @@
         <StackPanel Spacing="14">
           <TextBlock Text="Data" Classes="h2" />
           <Grid ColumnDefinitions="200,*,Auto" ColumnSpacing="8" Classes="row">
-            <TextBlock Text="NVD API key" Classes="label" />
+            <TextBlock Text="NVD API key" Classes="label" ToolTip.Tip="{DynamicResource Glossary.NvdKey}" />
             <TextBox Grid.Column="1" Text="{Binding NvdApiKey}" PasswordChar="•" Watermark="Optional. Speeds up syncing" AutomationProperties.Name="NVD API key" />
             <Button Grid.Column="2" Classes="btn" Command="{Binding SaveNvdKeyCommand}" Content="Save" />
           </Grid>
           <Grid ColumnDefinitions="200,220" Classes="row">
-            <TextBlock Text="Refresh interval" Classes="label" />
+            <TextBlock Text="Refresh interval" Classes="label" ToolTip.Tip="{DynamicResource Glossary.RefreshInterval}" />
             <ComboBox Grid.Column="1" ItemsSource="{Binding RefreshOptions}" SelectedItem="{Binding Refresh}" HorizontalAlignment="Stretch" />
           </Grid>
           <Grid ColumnDefinitions="200,220" Classes="row">
-            <TextBlock Text="Initial backfill" Classes="label" />
+            <TextBlock Text="Initial backfill" Classes="label" ToolTip.Tip="{DynamicResource Glossary.Backfill}" />
             <ComboBox Grid.Column="1" ItemsSource="{Binding BackfillOptions}" SelectedItem="{Binding Backfill}" HorizontalAlignment="Stretch" />
           </Grid>
           <StackPanel Spacing="4">
-            <TextBlock Text="News feeds" Classes="h3" Margin="0,4,0,4" />
+            <TextBlock Text="News feeds" Classes="h3" Margin="0,4,0,4" ToolTip.Tip="{DynamicResource Glossary.NewsFeeds}" />
             <ItemsControl ItemsSource="{Binding Feeds}">
               <ItemsControl.ItemTemplate>
                 <DataTemplate x:DataType="vm:FeedToggleViewModel">
@@ -143,7 +243,7 @@
       <Border Classes="card">
         <StackPanel Spacing="12">
           <StackPanel Spacing="2">
-            <TextBlock Text="Watchlist" Classes="h2" />
+            <TextBlock Text="Watchlist" Classes="h2" ToolTip.Tip="{DynamicResource Glossary.Watchlist}" />
             <TextBlock Text="You get alerts when exploited or critical CVEs match these vendors, products or keywords." Classes="muted" TextWrapping="Wrap" />
           </StackPanel>
           <ItemsControl ItemsSource="{Binding Watchlist}">
@@ -162,11 +262,28 @@
               </DataTemplate>
             </ItemsControl.ItemTemplate>
           </ItemsControl>
+          <StackPanel Spacing="6">
+            <TextBlock Text="Common vendors. Click to watch or stop watching." Classes="muted caption" />
+            <ItemsControl ItemsSource="{Binding CommonVendors}">
+              <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+              <ItemsControl.ItemTemplate>
+                <DataTemplate x:DataType="vm:VendorPickViewModel">
+                  <ToggleButton Classes="togglechip" IsChecked="{Binding IsSelected}" AutomationProperties.Name="{Binding Name}" ToolTip.Tip="{Binding Tooltip}" Margin="0,0,8,8" Content="{Binding Name}" />
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+          </StackPanel>
           <StackPanel Orientation="Horizontal" Spacing="8">
-            <ComboBox ItemsSource="{Binding WatchKinds}" SelectedIndex="{Binding NewWatchKind}" Width="120" />
-            <TextBox Text="{Binding NewWatchValue}" Watermark="e.g. Fortinet, Exchange Server, ransomware" AutomationProperties.Name="New watchlist vendor, product or keyword" Width="320">
-              <TextBox.KeyBindings><KeyBinding Gesture="Enter" Command="{Binding AddWatchCommand}" /></TextBox.KeyBindings>
-            </TextBox>
+            <ComboBox ItemsSource="{Binding WatchKinds}" SelectedIndex="{Binding NewWatchKind}" Width="120" ToolTip.Tip="{DynamicResource Glossary.WatchKind}" AutomationProperties.Name="Kind of watchlist entry" />
+            <AutoCompleteBox Text="{Binding NewWatchValue}" ItemsSource="{Binding VendorSuggestions}" ValueMemberBinding="{ReflectionBinding Name}" FilterMode="Contains" MinimumPrefixLength="1"
+                             Watermark="e.g. Fortinet, Exchange Server, ransomware" AutomationProperties.Name="New watchlist vendor, product or keyword" Width="320" MaxDropDownHeight="260">
+              <AutoCompleteBox.ItemTemplate>
+                <DataTemplate x:DataType="vm:VendorSuggestion">
+                  <TextBlock Text="{Binding Display}" />
+                </DataTemplate>
+              </AutoCompleteBox.ItemTemplate>
+              <AutoCompleteBox.KeyBindings><KeyBinding Gesture="Enter" Command="{Binding AddWatchCommand}" /></AutoCompleteBox.KeyBindings>
+            </AutoCompleteBox>
             <Button Classes="btn" Command="{Binding AddWatchCommand}" AutomationProperties.Name="Add"><StackPanel Orientation="Horizontal" Spacing="6"><PathIcon Data="{StaticResource IconPlus}" /><TextBlock Text="Add" /></StackPanel></Button>
           </StackPanel>
         </StackPanel>
@@ -177,13 +294,13 @@
         <StackPanel Spacing="14">
           <TextBlock Text="Notifications" Classes="h2" />
           <Grid ColumnDefinitions="200,Auto,Auto,Auto" ColumnSpacing="12" Classes="row">
-            <TextBlock Text="Quiet hours" Classes="label" />
+            <TextBlock Text="Quiet hours" Classes="label" ToolTip.Tip="{DynamicResource Glossary.QuietHours}" />
             <TimePicker Grid.Column="1" SelectedTime="{Binding QuietStart}" ClockIdentifier="24HourClock" MinuteIncrement="5" />
             <TextBlock Grid.Column="2" Text="to" Classes="muted" VerticalAlignment="Center" />
             <TimePicker Grid.Column="3" SelectedTime="{Binding QuietEnd}" ClockIdentifier="24HourClock" MinuteIncrement="5" />
           </Grid>
           <Grid ColumnDefinitions="200,Auto" Classes="row">
-            <TextBlock Text="Daily briefing time" Classes="label" />
+            <TextBlock Text="Daily briefing time" Classes="label" ToolTip.Tip="{DynamicResource Glossary.BriefingTime}" />
             <TimePicker Grid.Column="1" SelectedTime="{Binding BriefingTime}" ClockIdentifier="24HourClock" MinuteIncrement="5" />
           </Grid>
           <Grid ColumnDefinitions="200,Auto,*" ColumnSpacing="12" Classes="row">
@@ -199,13 +316,33 @@
         <StackPanel Spacing="14">
           <TextBlock Text="General" Classes="h2" />
           <Grid ColumnDefinitions="200,Auto,*" ColumnSpacing="12" Classes="row" IsVisible="{Binding StartupSupported}">
-            <TextBlock Text="Start with Windows" Classes="label" />
+            <TextBlock Text="Start with Windows" Classes="label" ToolTip.Tip="{DynamicResource Glossary.StartWithWindows}" />
             <ToggleSwitch Grid.Column="1" IsChecked="{Binding StartWithWindows}" OnContent="" OffContent="" />
             <TextBlock Grid.Column="2" Text="ThreatPulse runs quietly in the tray." Classes="muted caption" VerticalAlignment="Center" />
           </Grid>
           <Grid ColumnDefinitions="200,Auto" Classes="row">
-            <TextBlock Text="Theme" Classes="label" />
+            <TextBlock Text="Theme" Classes="label" ToolTip.Tip="{DynamicResource Glossary.Theme}" />
             <ListBox Grid.Column="1" Classes="seg" ItemsSource="{Binding ThemeOptions}" SelectedIndex="{Binding ThemeIndex}" />
+          </Grid>
+          <Border Height="1" Background="{DynamicResource BorderSoftBrush}" />
+          <TextBlock Text="Updates" Classes="h3" />
+          <Grid ColumnDefinitions="200,Auto,*" ColumnSpacing="12" Classes="row">
+            <TextBlock Text="Current version" Classes="label" />
+            <TextBlock Grid.Column="1" Text="{Binding VersionText}" FontWeight="SemiBold" VerticalAlignment="Center" />
+            <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right">
+              <Button Classes="btn primary" Command="{Binding RestartToUpdateCommand}" IsVisible="{Binding IsUpdateReady}" Content="Restart to update" AutomationProperties.Name="Restart to update" />
+              <Button Classes="btn" Command="{Binding CheckUpdatesCommand}" IsEnabled="{Binding CanCheckUpdates}" Content="Check for updates" AutomationProperties.Name="Check for updates" />
+            </StackPanel>
+          </Grid>
+          <TextBlock Text="{Binding UpdateStatusText}" Classes="muted caption" TextWrapping="Wrap" Margin="212,0,0,0" />
+          <Grid ColumnDefinitions="200,*" ColumnSpacing="12" Classes="row">
+            <TextBlock Text="Releases on GitHub" Classes="label" ToolTip.Tip="{DynamicResource Glossary.UpdateRepo}" />
+            <TextBox Grid.Column="1" Text="{Binding UpdateRepoUrl}" Watermark="https://github.com/your-name/threatpulse" AutomationProperties.Name="GitHub repository URL for updates" />
+          </Grid>
+          <Grid ColumnDefinitions="200,Auto,*" ColumnSpacing="12" Classes="row">
+            <TextBlock Text="Check automatically" Classes="label" ToolTip.Tip="{DynamicResource Glossary.AutoUpdate}" />
+            <ToggleSwitch Grid.Column="1" IsChecked="{Binding AutoCheckUpdates}" OnContent="" OffContent="" />
+            <TextBlock Grid.Column="2" Text="About a minute after start, then once a day." Classes="muted caption" VerticalAlignment="Center" />
           </Grid>
         </StackPanel>
       </Border>

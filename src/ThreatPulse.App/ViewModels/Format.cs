@@ -1,6 +1,7 @@
 using System.Globalization;
 using Avalonia.Media;
 using Avalonia.Media.Immutable;
+using ThreatPulse.App.Services;
 using ThreatPulse.Core.Models;
 
 namespace ThreatPulse.App.ViewModels;
@@ -80,4 +81,49 @@ public static class Format
 
     public static string SeverityLabel(CveRecord c) =>
         c.Severity == Severity.None ? "No score" : c.CvssScore is { } s ? $"{c.Severity} {s:0.0}" : c.Severity.ToString();
+
+    public static string SeverityTip(Severity s) => Glossary.Get("Glossary.Severity." + s);
+
+    /// <summary>
+    /// True for CVEs the background worker summarises on its own (mirrors CveRepository.GetNeedingSummaryAsync):
+    /// KEV additions of the last 30 days, or High/Critical CVEs published in the last 3 days.
+    /// </summary>
+    public static bool IsAutoSummarized(CveRecord c, DateTimeOffset? now = null)
+    {
+        var t = now ?? DateTimeOffset.Now;
+        if (c.InKev && c.KevDateAdded is { } added && added >= DateOnly.FromDateTime(t.AddDays(-30).Date)) return true;
+        return c.Severity >= Severity.High && c.Published >= t.AddDays(-3);
+    }
+
+    public static bool ShowsRecommendedAction(CveRecord c) =>
+        !string.IsNullOrWhiteSpace(c.RecommendedAction) && (c.Severity >= Severity.High || c.InKev);
+
+    public static bool IsAiAction(CveRecord c) => string.Equals(c.RecommendedActionSource, "ai", StringComparison.OrdinalIgnoreCase);
+
+    public static string ActionSourceText(string? source) => source?.ToLowerInvariant() switch
+    {
+        "cna" => "the vendor's CVE record",
+        "nvd" => "NVD",
+        "msrc" => "Microsoft Security Response Center",
+        "kev" => "CISA's KEV catalog",
+        "ai" => "AI-extracted from the description. Verify it in the vendor advisory",
+        _ => "",
+    };
+
+    /// <summary>"KB5071234" -> support page URL.</summary>
+    public static string? KbUrl(string? kb)
+    {
+        if (string.IsNullOrWhiteSpace(kb)) return null;
+        var n = kb.Trim();
+        if (n.StartsWith("KB", StringComparison.OrdinalIgnoreCase)) n = n[2..];
+        return n.Length > 0 && n.All(char.IsDigit) ? $"https://support.microsoft.com/help/{n}" : null;
+    }
+
+    /// <summary>"Windows 11 24H2" + vendor "Microsoft" -> "Microsoft · Windows 11 24H2".</summary>
+    public static string FixProduct(FixedVersion f)
+    {
+        var v = string.IsNullOrWhiteSpace(f.Vendor) ? "" : (f.Vendor.Any(char.IsUpper) ? f.Vendor : TitleCase(f.Vendor));
+        var p = f.Product ?? "";
+        return v.Length == 0 ? p : p.Length == 0 ? v : p.StartsWith(v, StringComparison.OrdinalIgnoreCase) ? p : $"{v} · {p}";
+    }
 }

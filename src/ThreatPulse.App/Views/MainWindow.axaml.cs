@@ -34,6 +34,22 @@ public partial class MainWindow : Window
             vm.NavigateTo(item.Page);
     }
 
+    protected override void OnPropertyChanged(AvaloniaPropertyChangedEventArgs change)
+    {
+        base.OnPropertyChanged(change);
+        if (change.Property == IsVisibleProperty || change.Property == WindowStateProperty) ReportVisibility();
+    }
+
+    protected override void OnDataContextChanged(EventArgs e)
+    {
+        base.OnDataContextChanged(e);
+        ReportVisibility();
+    }
+
+    /// <summary>Tells the app whether anyone can see this window (shown and not minimised); animations and UI timers follow it.</summary>
+    private void ReportVisibility() =>
+        (DataContext as MainWindowViewModel)?.SetWindowVisible(IsVisible && WindowState != WindowState.Minimized);
+
     protected override void OnClosing(WindowClosingEventArgs e)
     {
         _placement?.Save(this);

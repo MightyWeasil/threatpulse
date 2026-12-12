@@ -1,6 +1,8 @@
 #if REAL_SERVICES
 using Avalonia.Threading;
 using Microsoft.Extensions.Logging;
+using ThreatPulse.Core.LocalAi;
+using Microsoft.Extensions.DependencyInjection;
 using ThreatPulse.Core;
 using ThreatPulse.Core.Ai;
 using ThreatPulse.Core.Alerts;
@@ -9,6 +11,29 @@ using ThreatPulse.Core.Models;
 using ThreatPulse.Core.Sync;
 
 namespace ThreatPulse.App.Services;
+
+/// <summary>Settings-page hooks for the real build.</summary>
+public static class RealAiHooks
+{
+    public static AiHooks Create(IServiceProvider sp) => new(
+        async url =>
+        {
+            var models = await sp.GetRequiredService<OllamaClient>().ListModelsAsync(string.IsNullOrWhiteSpace(url) ? null : url);
+            return (IReadOnlyList<string>)models.Select(m => m.Name).ToList();
+        },
+        async kind =>
+        {
+            var summarizer = sp.GetServices<ISummarizer>().FirstOrDefault(x => x.Kind == kind);
+            if (summarizer is null) return (false, $"{kind} is not available in this build.");
+            try
+            {
+                using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(60));
+                var (ok, message) = await summarizer.TestConnectionAsync(cts.Token);
+                return (ok, message);
+            }
+            catch (Exception ex) { return (false, ex.Message); }
+        });
+}
 
 /// <summary>Adapts BriefingService to the UI's IBriefingGenerator.</summary>
 public sealed class RealBriefingGenerator(BriefingService svc) : IBriefingGenerator

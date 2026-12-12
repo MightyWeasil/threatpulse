@@ -29,7 +29,7 @@
           <TextBlock Grid.Column="1" Text="{Binding HardwareText}" FontWeight="SemiBold" />
         </Grid>
         <Grid ColumnDefinitions="Auto,*" ColumnSpacing="12">
-          <TextBlock Text="AI model" Classes="muted" FontWeight="SemiBold" Width="64" />
+          <TextBlock Text="AI model" Classes="muted" FontWeight="SemiBold" Width="64" ToolTip.Tip="{DynamicResource Glossary.LocalAi}" />
           <TextBlock Grid.Column="1" Text="{Binding ModelText}" TextWrapping="Wrap" />
         </Grid>
         <TextBlock Text="{Binding UpgradeText}" IsVisible="{Binding HasUpgradeText}" Classes="muted caption" TextWrapping="Wrap" Margin="76,0,0,0" />
@@ -45,7 +45,7 @@
         <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
         <ItemsControl.ItemTemplate>
           <DataTemplate x:DataType="vm:VendorPickViewModel">
-            <ToggleButton Classes="togglechip" IsChecked="{Binding IsSelected}" AutomationProperties.Name="{Binding Name}" Margin="0,0,8,8" Content="{Binding Name}" />
+            <ToggleButton Classes="togglechip" IsChecked="{Binding IsSelected}" AutomationProperties.Name="{Binding Name}" ToolTip.Tip="{Binding Tooltip}" Margin="0,0,8,8" Content="{Binding Name}" />
           </DataTemplate>
         </ItemsControl.ItemTemplate>
       </ItemsControl>

@@ -12,6 +12,30 @@ namespace ThreatPulse.App.ViewModels;
 public sealed record ReferenceLink(string Url, string Display, IRelayCommand OpenCommand);
 public sealed record RelatedNewsRow(NewsItem Item, string Relative, IRelayCommand OpenCommand);
 
+public sealed class FixRowViewModel
+{
+    public FixRowViewModel(FixedVersion f, IShell shell)
+    {
+        Product = Format.FixProduct(f);
+        FixedIn = string.IsNullOrWhiteSpace(f.FixedIn) ? "-" : f.FixedIn!;
+        Kb = f.Kb;
+        HasKb = Format.KbUrl(f.Kb) is not null;
+        KbUrl = Format.KbUrl(f.Kb);
+        Note = f.Note ?? "";
+        HasNote = !string.IsNullOrWhiteSpace(f.Note);
+        var url = KbUrl;
+        OpenKbCommand = new RelayCommand(async () => { if (url is not null) await shell.OpenUrlAsync(url); });
+    }
+    public string Product { get; }
+    public string FixedIn { get; }
+    public string? Kb { get; }
+    public bool HasKb { get; }
+    public string? KbUrl { get; }
+    public string Note { get; }
+    public bool HasNote { get; }
+    public IRelayCommand OpenKbCommand { get; }
+}
+
 public sealed partial class VendorChipViewModel(string name, string? watchedNote, IRelayCommand command)
 {
     public string Name { get; } = name;
@@ -31,6 +55,7 @@ public sealed partial class CveDetailViewModel : ViewModelBase
     private readonly AppController _controller;
     private readonly Action _back;
     private CancellationTokenSource? _askCts;
+    private CancellationTokenSource? _sumCts;
 
     public CveDetailViewModel(string cveId, Action back, ICveRepository cves, INewsRepository news, IWatchlistRepository watch,
         ISummarizerRouter router, IShell shell, NotificationCenter center, AppController controller)
@@ -49,13 +74,34 @@ public sealed partial class CveDetailViewModel : ViewModelBase
     [ObservableProperty] private string? _answerBy;
     [ObservableProperty] private string? _askError;
     [ObservableProperty] private bool _isAsking;
+    [ObservableProperty] private bool _isSummarizing;
+    [ObservableProperty] private bool _spinnerRunning;
+    [ObservableProperty] private string? _summaryError;
 
     public string CveId => _cveId;
     public ObservableCollection<ReferenceLink> References { get; } = [];
     public ObservableCollection<RelatedNewsRow> RelatedNews { get; } = [];
     public ObservableCollection<VendorChipViewModel> Vendors { get; } = [];
+    public ObservableCollection<FixRowViewModel> FixRows { get; } = [];
     public IReadOnlyList<string> Products { get; private set; } = [];
 
+    public string SeverityTip => Format.SeverityTip(Cve?.Severity ?? Severity.None);
+    public bool HasFix => HasRecommendedAction || FixRows.Count > 0;
+    public bool HasRecommendedAction => !string.IsNullOrWhiteSpace(Cve?.RecommendedAction);
+    public string RecommendedAction => Cve?.RecommendedAction ?? "";
+    public bool IsAiAction => Cve is not null && Format.IsAiAction(Cve);
+    public bool HasFixRows => FixRows.Count > 0;
+    public string FixSourceText => Format.ActionSourceText(Cve?.RecommendedActionSource) is { Length: > 0 } t ? $"Source: {t}." : "";
+    public bool HasFixSource => FixSourceText.Length > 0;
+    /// <summary>No summary yet and one is not coming on its own (Medium/Low/older).</summary>
+    public bool IsOriginalDescription => Cve is not null && !HasSummary && !Format.IsAutoSummarized(Cve);
+    public bool IsSummaryPending => Cve is not null && !HasSummary && Format.IsAutoSummarized(Cve);
+    public bool CanSummarize => Cve is not null && !HasSummary && !IsSummarizing;
+    public string SummaryHeading => HasSummary ? SummaryByText : "AI summary";
+    public string NoSummaryText => IsSummaryPending
+        ? "Summary pending. The AI has not processed this CVE yet; it is queued."
+        : "Original description only. Medium, Low and older CVEs are not summarised automatically.";
+    public string SummarizeButtonText => IsSummarizing ? "Summarising…" : "Summarise now";
     public string SeverityText => Cve is null ? "" : Format.SeverityLabel(Cve);
     public IBrush SeverityBrush => Format.SeverityBrush(Cve?.Severity ?? Severity.None);
     public bool InKev => Cve?.InKev ?? false;
@@ -88,6 +134,14 @@ public sealed partial class CveDetailViewModel : ViewModelBase
     partial void OnIsPinnedChanged(bool value) => OnPropertyChanged(nameof(PinText));
     partial void OnIsReadChanged(bool value) => OnPropertyChanged(nameof(ReadText));
     partial void OnAnswerChanged(string? value) => OnPropertyChanged(nameof(HasAnswer));
+    partial void OnIsSummarizingChanged(bool value)
+    {
+        OnPropertyChanged(nameof(CanSummarize)); OnPropertyChanged(nameof(SummarizeButtonText));
+        // Only follow the "animations enabled" signal while the spinner is on screen.
+        if (value) { SpinnerRunning = _controller.AnimationsEnabled; _controller.AnimationsEnabledChanged += OnAnimations; }
+        else { _controller.AnimationsEnabledChanged -= OnAnimations; SpinnerRunning = false; }
+    }
+    private void OnAnimations(bool enabled) => Avalonia.Threading.Dispatcher.UIThread.Post(() => SpinnerRunning = IsSummarizing && enabled);
 
     public override async Task ActivateAsync()
     {
@@ -107,6 +161,8 @@ public sealed partial class CveDetailViewModel : ViewModelBase
             Vendors.Clear();
             foreach (var v in Format.Names(c.Vendors)) Vendors.Add(new VendorChipViewModel(v, null, new RelayCommand(async () => await WatchAsync(v))));
             Products = Format.Names(c.Products);
+            FixRows.Clear();
+            foreach (var f in c.FixedVersions) FixRows.Add(new FixRowViewModel(f, _shell));
             RelatedNews.Clear();
             foreach (var n in await _news.GetForCveAsync(c.CveId))
             {
@@ -121,7 +177,9 @@ public sealed partial class CveDetailViewModel : ViewModelBase
             IsLoading = false;
             foreach (var p in new[] { "SeverityText", "SeverityBrush", "InKev", "HasEpss", "EpssText", "Heading", "HasTitle", "PublishedText", "ModifiedText",
                 "Description", "HasSummary", "SummaryText", "SummaryByText", "CvssVector", "CvssText", "Cwe", "KevText", "KevAction", "HasKevAction",
-                "WatchVendorText", "HasVendors", "HasRelated", "HasReferences", "Products" })
+                "WatchVendorText", "HasVendors", "HasRelated", "HasReferences", "Products", "SeverityTip", "HasFix", "HasRecommendedAction",
+                "RecommendedAction", "IsAiAction", "HasFixRows", "FixSourceText", "HasFixSource", "IsOriginalDescription", "IsSummaryPending",
+                "CanSummarize", "SummaryHeading", "NoSummaryText" })
                 OnPropertyChanged(p);
         }
     }
@@ -142,7 +200,30 @@ public sealed partial class CveDetailViewModel : ViewModelBase
         _controller.NotifyReadChanged(_cveId, read);
     }
 
-    [RelayCommand] private void Back() => _back();
+    [RelayCommand] private void Back() { _sumCts?.Cancel(); _back(); }
+
+    /// <summary>Runs the CVE summary job now (for CVEs the background worker skips) and stores the result.</summary>
+    [RelayCommand]
+    private async Task SummarizeNowAsync()
+    {
+        if (Cve is null || IsSummarizing || HasSummary) return;
+        var cve = Cve;
+        _sumCts?.Cancel();
+        var cts = _sumCts = new CancellationTokenSource(TimeSpan.FromMinutes(5));
+        IsSummarizing = true; SummaryError = null;
+        try
+        {
+            var r = await _router.RunAsync(AiJob.CveSummary, s => s.SummarizeCveAsync(cve, cts.Token), cts.Token);
+            await _cves.SetSummaryAsync(cve.CveId, r.Summary, r.Model, cts.Token);
+            cve.Summary = r.Summary; cve.SummaryModel = r.Model;
+            foreach (var p in new[] { "HasSummary", "SummaryText", "SummaryByText", "SummaryHeading", "IsOriginalDescription", "IsSummaryPending", "CanSummarize", "NoSummaryText" })
+                OnPropertyChanged(p);
+            _controller.NotifySummaryChanged(cve.CveId);
+        }
+        catch (OperationCanceledException) { SummaryError = "The summary was cancelled or timed out."; }
+        catch (Exception ex) { SummaryError = $"Could not summarise: {ex.Message}"; }
+        finally { IsSummarizing = false; }
+    }
     [RelayCommand] private Task ToggleReadAsync() => SetReadAsync(!IsRead);
 
     [RelayCommand]

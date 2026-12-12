@@ -45,3 +45,20 @@ public interface IStartupRegistration
     bool IsEnabled();
     void SetEnabled(bool enabled);
 }
+
+/// <summary>Native file-open dialog (Settings → "Use my own" → llama-server.exe / .gguf).</summary>
+public interface IFilePicker
+{
+    /// <summary>Returns the chosen file path or null when cancelled. <paramref name="patterns"/> like "*.gguf".</summary>
+    Task<string?> PickFileAsync(string title, string filterName, params string[] patterns);
+}
+
+/// <summary>
+/// Calls into Core that the Settings page needs but that are wired in AppHost
+/// (so the view model stays free of concrete types and of Core classes that may not exist yet).
+/// </summary>
+public sealed record AiHooks(
+    // Lists the models installed in Ollama at the given base URL (GET /api/tags). Throws when unreachable.
+    Func<string, Task<IReadOnlyList<string>>> ListOllamaModels,
+    // Sends a tiny request through the provider using the saved key and model; (ok, message for the user).
+    Func<Core.Ai.AiProviderKind, Task<(bool Ok, string Message)>> TestProvider);

@@ -1,0 +1,91 @@
+<ResourceDictionary xmlns="https://github.com/avaloniaui"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                    xmlns:s="clr-namespace:System;assembly=System.Runtime">
+  <!--
+    One place for every hover explanation. Plain English, at most two sentences each.
+    Use as ToolTip.Tip="{DynamicResource Glossary.Cve}" or, from code, Glossary.Get("Glossary.Cve").
+  -->
+
+  <!-- Identifiers and scores -->
+  <s:String x:Key="Glossary.Cve">Common Vulnerabilities and Exposures: the public ID for one specific security flaw, like CVE-2026-1234.</s:String>
+  <s:String x:Key="Glossary.Cvss">Common Vulnerability Scoring System: a 0 to 10 score for how severe a flaw is. It does not say whether the flaw is being attacked.</s:String>
+  <s:String x:Key="Glossary.CvssVector">The CVSS vector spells out how the score was worked out: how an attacker reaches it, what access is needed and what is lost.</s:String>
+  <s:String x:Key="Glossary.Severity.Critical">Critical: CVSS 9.0 to 10.0. Easy to exploit with a very serious result; patch first.</s:String>
+  <s:String x:Key="Glossary.Severity.High">High: CVSS 7.0 to 8.9. Serious, usually patched within days.</s:String>
+  <s:String x:Key="Glossary.Severity.Medium">Medium: CVSS 4.0 to 6.9. Limited by conditions such as needing a login or local access.</s:String>
+  <s:String x:Key="Glossary.Severity.Low">Low: CVSS 0.1 to 3.9. Small impact or hard to exploit.</s:String>
+  <s:String x:Key="Glossary.Severity.None">Not scored: no CVSS score has been published for this CVE yet. NVD often adds it a few days later.</s:String>
+  <s:String x:Key="Glossary.Epss">Exploit Prediction Scoring System (FIRST.org): the estimated chance this CVE is exploited in the next 30 days.</s:String>
+  <s:String x:Key="Glossary.EpssPercentile">Percentile: how this CVE ranks against all others. "Top 5%" means 95% of CVEs are less likely to be exploited.</s:String>
+  <s:String x:Key="Glossary.Kev">Known Exploited Vulnerabilities: CISA's list of flaws that attackers are using right now. Treat these as urgent.</s:String>
+  <s:String x:Key="Glossary.Exploited">Actively exploited: listed in CISA's Known Exploited Vulnerabilities (KEV) catalog. Attacks in the real world have been confirmed.</s:String>
+  <s:String x:Key="Glossary.Cwe">Common Weakness Enumeration: the type of coding mistake behind the flaw, for example CWE-787 is an out-of-bounds write.</s:String>
+  <s:String x:Key="Glossary.Nvd">National Vulnerability Database: the US government's CVE database, run by NIST. It adds scores and affected-product details.</s:String>
+  <s:String x:Key="Glossary.Cpe">Common Platform Enumeration: a standard name for a product and version, used to say exactly which software is affected.</s:String>
+  <s:String x:Key="Glossary.Vendor">The company that makes the affected software. Click to add it to your watchlist.</s:String>
+  <s:String x:Key="Glossary.Product">The affected product, as named in the CVE record.</s:String>
+
+  <!-- Summaries -->
+  <s:String x:Key="Glossary.SummaryPending">This High, Critical or exploited CVE is queued for an AI summary. It appears when the model gets to it.</s:String>
+  <s:String x:Key="Glossary.OriginalDescription">Medium, Low and older CVEs are not summarised automatically, so this is the original text from the CVE record. Open the CVE and use Summarise now for a summary.</s:String>
+  <s:String x:Key="Glossary.AiSummary">A short plain-language summary written by an AI model. Check the vendor advisory before acting on it.</s:String>
+  <s:String x:Key="Glossary.RecommendedAction">The first fixed version or update that resolves this CVE, taken from the vendor's CVE record, NVD, Microsoft or CISA.</s:String>
+  <s:String x:Key="Glossary.AiExtracted">AI-extracted, verify: no structured fix data was published, so the AI read the description and guessed the fix. Confirm it in the vendor advisory.</s:String>
+  <s:String x:Key="Glossary.FixedVersion">The first version of the product that no longer has this flaw. Anything older is still affected.</s:String>
+  <s:String x:Key="Glossary.Kb">Microsoft Knowledge Base article: the update package that fixes the flaw. Click to open its support page.</s:String>
+
+  <!-- Exploited list -->
+  <s:String x:Key="Glossary.DateAdded">The date CISA added this CVE to the KEV catalog.</s:String>
+  <s:String x:Key="Glossary.Ransomware">CISA marks "Known" when the flaw has been used in ransomware attacks.</s:String>
+  <s:String x:Key="Glossary.DueDate">CISA's deadline for US federal agencies to fix this. It is a handy urgency guide for everyone else.</s:String>
+  <s:String x:Key="Glossary.ResizeColumn">Drag to resize this column. Double-click to reset it.</s:String>
+  <s:String x:Key="Glossary.SortColumn">Click to sort by this column.</s:String>
+
+  <!-- Feed filters -->
+  <s:String x:Key="Glossary.FilterType">Show CVEs, news stories, or both stacked.</s:String>
+  <s:String x:Key="Glossary.FilterSeverity">Tick the severity bands to show. "Any" ticks them all.</s:String>
+  <s:String x:Key="Glossary.FilterExploited">Only CVEs that CISA lists as actively exploited.</s:String>
+  <s:String x:Key="Glossary.FilterVendor">Show only CVEs and news that mention this vendor or product.</s:String>
+  <s:String x:Key="Glossary.FilterRange">How far back to look, by publish date.</s:String>
+
+  <!-- AI -->
+  <s:String x:Key="Glossary.LocalAi">Local AI runs on this PC, so nothing you read leaves it. It is free but slower than the cloud.</s:String>
+  <s:String x:Key="Glossary.CloudAi">Cloud AI sends the CVE or news text to the provider you pick, using your own API key. Usually faster and better written, and may cost a little.</s:String>
+  <s:String x:Key="Glossary.ApiKey">A secret password for the provider's API. It is stored in Windows Credential Manager, never in the settings file.</s:String>
+  <s:String x:Key="Glossary.ModelName">The provider's name for the model to use. Leave empty for the default.</s:String>
+  <s:String x:Key="Glossary.Tier.Basic">Basic: fastest and smallest. Runs on almost any PC and is fine for short summaries.</s:String>
+  <s:String x:Key="Glossary.Tier.Standard">Standard: balanced quality and speed for everyday use.</s:String>
+  <s:String x:Key="Glossary.Tier.High">High: noticeably better analysis and briefings. Works best with a graphics card.</s:String>
+  <s:String x:Key="Glossary.Tier.Max">Max: the best local quality. Needs a high-end graphics card.</s:String>
+  <s:String x:Key="Glossary.ModelRecommended">The largest model this PC can run comfortably, judged from its RAM and graphics memory.</s:String>
+  <s:String x:Key="Glossary.PauseOnBattery">Waits to write summaries until the laptop is plugged in, to save battery.</s:String>
+  <s:String x:Key="Glossary.PauseWhileGaming">Unloads the model and holds summaries and notifications while a game or full-screen app is in front.</s:String>
+  <s:String x:Key="Glossary.UseGpu">Runs the model on the graphics card. Off is slower, but games keep the whole GPU.</s:String>
+  <s:String x:Key="Glossary.IdleUnload">How long the model stays in memory after its last job. A shorter time frees RAM and GPU memory sooner.</s:String>
+  <s:String x:Key="Glossary.OwnModel">Use an AI setup you already run instead of the built-in model: Ollama, your own llama.cpp, or another local server such as LM Studio.</s:String>
+  <s:String x:Key="Glossary.Ollama">Ollama is a popular local model runner. ThreatPulse lists the models you have installed in it.</s:String>
+  <s:String x:Key="Glossary.OwnLlama">Pick your own llama-server program and a .gguf model file. ThreatPulse starts and stops it for you.</s:String>
+  <s:String x:Key="Glossary.ExternalServer">Any already-running local server with an OpenAI-style API, such as LM Studio at http://127.0.0.1:1234/v1.</s:String>
+  <s:String x:Key="Glossary.Routing">Choose which AI handles each task. If it fails, ThreatPulse falls back to the local model.</s:String>
+
+  <!-- Settings -->
+  <s:String x:Key="Glossary.RefreshInterval">How often ThreatPulse checks for new CVEs and news.</s:String>
+  <s:String x:Key="Glossary.Backfill">How far back to fetch CVEs and news the first time. A longer period takes more time and disk space.</s:String>
+  <s:String x:Key="Glossary.NvdKey">An optional free key from NVD. It makes syncing faster.</s:String>
+  <s:String x:Key="Glossary.QuietHours">No notifications between these times. Alerts are held back, not lost.</s:String>
+  <s:String x:Key="Glossary.BriefingTime">When the daily briefing is written each day.</s:String>
+  <s:String x:Key="Glossary.NewsFeeds">Security news sources. ThreatPulse stores only the title, link and a short snippet.</s:String>
+  <s:String x:Key="Glossary.Watchlist">You get alerts when exploited or critical CVEs match something on this list.</s:String>
+  <s:String x:Key="Glossary.WatchKind.Vendor">Vendor: a company, such as Fortinet or Microsoft.</s:String>
+  <s:String x:Key="Glossary.WatchKind.Product">Product: one product name, such as Exchange Server.</s:String>
+  <s:String x:Key="Glossary.WatchKind.Keyword">Keyword: any word to match in titles and descriptions, such as ransomware.</s:String>
+  <s:String x:Key="Glossary.WatchKind">Vendor matches the company, Product matches one product name, Keyword matches any word in the text.</s:String>
+  <s:String x:Key="Glossary.StartWithWindows">Starts ThreatPulse quietly in the tray when you sign in.</s:String>
+  <s:String x:Key="Glossary.Theme">Light, dark, or follow Windows.</s:String>
+  <s:String x:Key="Glossary.UpdateRepo">The GitHub repository that hosts ThreatPulse releases. Leave empty to turn updates off.</s:String>
+  <s:String x:Key="Glossary.AutoUpdate">Check for a new version once a day and download it in the background.</s:String>
+
+  <!-- Top bar -->
+  <s:String x:Key="Glossary.AiStatus">State of the AI that writes summaries. It may pause while you game or run on battery.</s:String>
+  <s:String x:Key="Glossary.SyncStatus">When ThreatPulse last fetched new CVEs and news.</s:String>
+</ResourceDictionary>

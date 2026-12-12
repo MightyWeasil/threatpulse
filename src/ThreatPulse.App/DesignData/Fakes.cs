@@ -28,7 +28,7 @@ public sealed class FakeCveRepository : ICveRepository
     {
         IEnumerable<CveRecord> r = _cves;
         if (!q.IncludeCves) r = [];
-        r = r.Where(c => c.Severity >= q.MinSeverity);
+        r = q.Severities is { } sev ? r.Where(c => sev.Contains(c.Severity)) : r.Where(c => c.Severity >= q.MinSeverity);
         if (q.ExploitedOnly) r = r.Where(c => c.InKev);
         if (!string.IsNullOrWhiteSpace(q.Vendor)) r = r.Where(c => c.Vendors.Contains(q.Vendor, StringComparison.OrdinalIgnoreCase) || c.Products.Contains(q.Vendor, StringComparison.OrdinalIgnoreCase));
         if (!string.IsNullOrWhiteSpace(q.Search)) r = r.Where(c => c.CveId.Contains(q.Search, StringComparison.OrdinalIgnoreCase) || c.Description.Contains(q.Search, StringComparison.OrdinalIgnoreCase) || (c.Title?.Contains(q.Search, StringComparison.OrdinalIgnoreCase) ?? false) || c.Vendors.Contains(q.Search, StringComparison.OrdinalIgnoreCase));
@@ -63,6 +63,14 @@ public sealed class FakeCveRepository : ICveRepository
     }
     public Task<int> CountUnreadCriticalAsync(CancellationToken ct = default) =>
         Task.FromResult(_cves.Count(c => !c.IsRead && c.Severity == Severity.Critical));
+    public Task<IReadOnlyList<VendorCount>> GetTopVendorsAsync(int limit, CancellationToken ct = default) =>
+        Task.FromResult<IReadOnlyList<VendorCount>>(SampleData.TopVendors.OrderByDescending(v => v.Count).Take(limit).ToList());
+    public Task SetRecommendedActionAsync(string cveId, string action, string source, CancellationToken ct = default)
+    {
+        var c = _cves.FirstOrDefault(x => x.CveId == cveId);
+        if (c is not null && (c.RecommendedActionSource is null or "ai")) { c.RecommendedAction = action; c.RecommendedActionSource = source; }
+        return Task.CompletedTask;
+    }
 }
 
 public sealed class FakeNewsRepository : INewsRepository
@@ -288,4 +296,11 @@ public sealed class NullStartupRegistration : IStartupRegistration
     public bool IsSupported => true;
     public bool IsEnabled() => _on;
     public void SetEnabled(bool enabled) => _on = enabled;
+}
+
+public static class FakeAiHooks
+{
+    public static AiHooks Create() => new(
+        async url => { await Task.Delay(150); return ["llama3.2:3b", "qwen3:4b", "mistral:7b-instruct"]; },
+        async kind => { await Task.Delay(400); return (true, "Connected"); });
 }

@@ -37,9 +37,19 @@ public sealed partial class CveItemViewModel : FeedItemViewModel
     public string VendorProduct => Format.VendorProduct(Cve);
     public string? Title => Cve.Title;
     public bool HasTitle => !string.IsNullOrWhiteSpace(Cve.Title);
-    public bool SummaryPending => string.IsNullOrWhiteSpace(Cve.Summary);
-    public string Body => SummaryPending ? Cve.Description : Cve.Summary!;
+    public string SeverityTip => Format.SeverityTip(Cve.Severity);
+    public bool HasSummary => !string.IsNullOrWhiteSpace(Cve.Summary);
+    /// <summary>No summary and the background worker will write one (High/Critical or exploited).</summary>
+    public bool SummaryPending => !HasSummary && Format.IsAutoSummarized(Cve);
+    /// <summary>No summary and none is queued (Medium/Low/older): the card shows the original CVE description.</summary>
+    public bool IsOriginalDescription => !HasSummary && !SummaryPending;
+    public string Body => HasSummary ? Cve.Summary! : Cve.Description;
     public bool IsPinned => Cve.IsPinned;
+    public bool HasRecommendedAction => Format.ShowsRecommendedAction(Cve);
+    public string RecommendedAction => Cve.RecommendedAction ?? "";
+    public bool IsAiAction => Format.IsAiAction(Cve);
+    public string ActionTooltip => Cve.RecommendedAction is null ? "" :
+        Cve.RecommendedAction + (Format.ActionSourceText(Cve.RecommendedActionSource) is { Length: > 0 } src ? $"\nSource: {src}." : "");
 }
 
 public sealed partial class NewsEntryViewModel : FeedItemViewModel

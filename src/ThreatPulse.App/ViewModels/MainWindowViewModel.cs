@@ -56,11 +56,27 @@ public sealed partial class MainWindowViewModel : ViewModelBase
         _controller.ReadChanged += (_, _) => _ = UpdateUnreadAsync();
         _controller.PauseChanged += () => OnPropertyChanged(nameof(PausedText));
 
+        // The "Synced 4 min ago" refresh timer only runs while the window is visible (see AppController.AnimationsEnabled).
         _clock = new DispatcherTimer { Interval = TimeSpan.FromSeconds(30) };
         _clock.Tick += (_, _) => OnPropertyChanged(nameof(SyncText));
-        _clock.Start();
+        _controller.AnimationsEnabledChanged += _ => Dispatcher.UIThread.Post(ApplyAnimationGate);
         UpdateSync(); UpdateAi();
+        ApplyAnimationGate();
     }
+
+    /// <summary>Called by the window when it is shown/hidden/minimised.</summary>
+    public void SetWindowVisible(bool visible) => _controller.SetWindowVisible(visible);
+
+    /// <summary>Starts or stops everything that ticks in the UI: the clock timer and the sync spinner.</summary>
+    private void ApplyAnimationGate()
+    {
+        var on = _controller.AnimationsEnabled;
+        if (on && !_clock.IsEnabled) { _clock.Start(); OnPropertyChanged(nameof(SyncText)); }
+        else if (!on && _clock.IsEnabled) _clock.Stop();
+        SpinnerRunning = on && IsSyncing;
+    }
+    /// <summary>True while the clock timer ticks (for tests).</summary>
+    public bool ClockRunning => _clock.IsEnabled;
 
     public NotificationCenter Notifications { get; }
     public LiveFeedViewModel Feed { get; }
@@ -76,11 +92,13 @@ public sealed partial class MainWindowViewModel : ViewModelBase
     [ObservableProperty] private string _aiStatus = "";
     [ObservableProperty] private string _aiStatusKind = "off";
     [ObservableProperty] private int _unreadCritical;
+    /// <summary>The refresh arc spins only while syncing AND the window is visible and no game is running.</summary>
+    [ObservableProperty] private bool _spinnerRunning;
 
     public string SyncText => IsSyncing ? (_sync.ProgressText ?? "Syncing…")
         : _sync.LastError is not null ? "Last sync failed"
         : _sync.LastSync is { } t ? $"Synced {Format.Relative(t)}" : "Not synced yet";
-    public string VersionText { get; } = "v" + (System.Reflection.Assembly.GetEntryAssembly()?
+    public string VersionText { get; } = "v" + (typeof(MainWindowViewModel).Assembly
         .GetCustomAttributes(typeof(System.Reflection.AssemblyInformationalVersionAttribute), false)
         .OfType<System.Reflection.AssemblyInformationalVersionAttribute>().FirstOrDefault()?.InformationalVersion.Split('+')[0] ?? "?");
     public string RefreshLabel => IsSyncing ? "Syncing" : "Refresh";
@@ -89,7 +107,7 @@ public sealed partial class MainWindowViewModel : ViewModelBase
     public string TrayTooltip => UnreadCritical > 0 ? $"ThreatPulse - {UnreadCritical} unread critical" : "ThreatPulse - no unread critical";
 
     partial void OnCurrentChanged(ViewModelBase value) => OnPropertyChanged(nameof(IsDetail));
-    partial void OnIsSyncingChanged(bool value) { OnPropertyChanged(nameof(SyncText)); OnPropertyChanged(nameof(RefreshLabel)); }
+    partial void OnIsSyncingChanged(bool value) { OnPropertyChanged(nameof(SyncText)); OnPropertyChanged(nameof(RefreshLabel)); SpinnerRunning = value && _controller.AnimationsEnabled; }
     partial void OnUnreadCriticalChanged(int value) => OnPropertyChanged(nameof(TrayTooltip));
 
     partial void OnSelectedNavChanged(NavItem? value)

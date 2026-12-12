@@ -95,6 +95,25 @@ public sealed partial class ModelDownloadService : ObservableObject
     public (string Text, string Kind) Status()
     {
         if (Current is { } c) return ($"Local AI: downloading {Percent}%", "busy");
+        // A game or full-screen app is in front: the engine was unloaded on purpose.
+        if (_engine.State == EngineState.Paused) return ("Local AI: paused (game running)", "busy");
+        var cfg = _settings.Current;
+        if (cfg.LocalEngineMode != LocalEngineMode.Bundled)
+        {
+            var (name, model) = cfg.LocalEngineMode switch
+            {
+                LocalEngineMode.Ollama => ("Ollama", cfg.OllamaModel),
+                LocalEngineMode.OwnLlamaCpp => ("own llama.cpp", string.IsNullOrEmpty(cfg.OwnModelPath) ? null : Path.GetFileNameWithoutExtension(cfg.OwnModelPath)),
+                _ => ("local server", cfg.ExternalModel),
+            };
+            var label = string.IsNullOrWhiteSpace(model) ? name : $"{name} · {model}";
+            return _engine.State switch
+            {
+                EngineState.Starting => ($"Local AI: {label} starting", "busy"),
+                EngineState.Failed => ($"Local AI: {label} error", "bad"),
+                _ => ($"Local AI: {label}", "ok"),
+            };
+        }
         if (_store.ActiveModel is { } m)
         {
             return _engine.State switch
