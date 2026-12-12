@@ -1,0 +1,62 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="using:ThreatPulse.App.ViewModels"
+        x:Class="ThreatPulse.App.Views.FirstRunWindow"
+        x:DataType="vm:FirstRunViewModel"
+        Title="Welcome to ThreatPulse" Icon="/Assets/threatpulse.png"
+        Width="760" SizeToContent="Height" CanResize="False" WindowStartupLocation="CenterScreen">
+  <StackPanel Margin="40,36,40,32" Spacing="24">
+    <StackPanel Orientation="Horizontal" Spacing="14">
+      <Border Width="44" Height="44" CornerRadius="12" Background="{DynamicResource AccentBrush}">
+        <PathIcon Data="{StaticResource IconShield}" Width="24" Height="24" Foreground="White" />
+      </Border>
+      <StackPanel Spacing="2" VerticalAlignment="Center">
+        <TextBlock Text="Welcome to ThreatPulse" FontSize="24" FontWeight="SemiBold" />
+        <TextBlock Text="A calm, local view of new vulnerabilities and security news." Classes="secondary" />
+      </StackPanel>
+    </StackPanel>
+
+    <StackPanel Spacing="8">
+      <TextBlock Text="What it does" Classes="h2" />
+      <TextBlock TextWrapping="Wrap" Classes="secondary" LineHeight="21"
+                 Text="ThreatPulse follows new CVEs, vulnerabilities that are actively exploited, and security news. It keeps everything on this PC, writes a short plain-language summary of each item with a small AI model that runs locally, and alerts you only when something matters to you." />
+    </StackPanel>
+
+    <Border Classes="card" Background="{DynamicResource SurfaceAltBrush}" BorderThickness="0">
+      <StackPanel Spacing="8">
+        <Grid ColumnDefinitions="Auto,*" ColumnSpacing="12">
+          <TextBlock Text="Your PC" Classes="muted" FontWeight="SemiBold" Width="64" />
+          <TextBlock Grid.Column="1" Text="{Binding HardwareText}" FontWeight="SemiBold" />
+        </Grid>
+        <Grid ColumnDefinitions="Auto,*" ColumnSpacing="12">
+          <TextBlock Text="AI model" Classes="muted" FontWeight="SemiBold" Width="64" />
+          <TextBlock Grid.Column="1" Text="{Binding ModelText}" TextWrapping="Wrap" />
+        </Grid>
+        <TextBlock Text="{Binding UpgradeText}" IsVisible="{Binding HasUpgradeText}" Classes="muted caption" TextWrapping="Wrap" Margin="76,0,0,0" />
+      </StackPanel>
+    </Border>
+
+    <StackPanel Spacing="10">
+      <StackPanel Spacing="2">
+        <TextBlock Text="Watch your vendors (optional)" Classes="h2" />
+        <TextBlock Text="Pick the vendors you run. You can change this any time in Settings." Classes="muted" />
+      </StackPanel>
+      <ItemsControl ItemsSource="{Binding Vendors}">
+        <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+        <ItemsControl.ItemTemplate>
+          <DataTemplate x:DataType="vm:VendorPickViewModel">
+            <ToggleButton Classes="togglechip" IsChecked="{Binding IsSelected}" Margin="0,0,8,8" Content="{Binding Name}" />
+          </DataTemplate>
+        </ItemsControl.ItemTemplate>
+      </ItemsControl>
+    </StackPanel>
+
+    <Grid ColumnDefinitions="*,Auto">
+      <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+        <TextBlock Text="Have a Claude account?" Classes="muted" />
+        <Button Classes="btn link" Command="{Binding ConnectClaudeCommand}" Content="Connect Claude" FontWeight="SemiBold" />
+      </StackPanel>
+      <Button Grid.Column="1" Classes="btn primary" Command="{Binding GetStartedCommand}" Content="Get started" Padding="24,9" FontSize="14" />
+    </Grid>
+  </StackPanel>
+</Window>

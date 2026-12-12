@@ -1,0 +1,47 @@
+<ResourceDictionary xmlns="https://github.com/avaloniaui"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+  <ResourceDictionary.MergedDictionaries>
+    <ResourceInclude Source="/Styles/Icons.axaml" />
+  </ResourceDictionary.MergedDictionaries>
+
+  <ResourceDictionary.ThemeDictionaries>
+    <ResourceDictionary x:Key="Light">
+      <SolidColorBrush x:Key="AppBgBrush" Color="#F3F5F8" />
+      <SolidColorBrush x:Key="SurfaceBrush" Color="#FFFFFF" />
+      <SolidColorBrush x:Key="SurfaceAltBrush" Color="#EEF1F5" />
+      <SolidColorBrush x:Key="HoverBrush" Color="#E6EAF0" />
+      <SolidColorBrush x:Key="BorderSoftBrush" Color="#DFE4EB" />
+      <SolidColorBrush x:Key="TextBrush" Color="#111827" />
+      <SolidColorBrush x:Key="TextSecondaryBrush" Color="#374151" />
+      <SolidColorBrush x:Key="TextMutedBrush" Color="#5B6677" />
+      <SolidColorBrush x:Key="AccentBrush" Color="#1D4ED8" />
+      <SolidColorBrush x:Key="AccentHoverBrush" Color="#1E40AF" />
+      <SolidColorBrush x:Key="AccentFgBrush" Color="#FFFFFF" />
+      <SolidColorBrush x:Key="AccentTextBrush" Color="#1D4ED8" />
+      <SolidColorBrush x:Key="AccentSoftBrush" Color="#E4ECFD" />
+      <SolidColorBrush x:Key="ExploitedBgBrush" Color="#111827" />
+      <SolidColorBrush x:Key="ExploitedFgBrush" Color="#FFFFFF" />
+      <SolidColorBrush x:Key="RailBrush" Color="#FFFFFF" />
+    </ResourceDictionary>
+    <ResourceDictionary x:Key="Dark">
+      <SolidColorBrush x:Key="AppBgBrush" Color="#0E1218" />
+      <SolidColorBrush x:Key="SurfaceBrush" Color="#171C24" />
+      <SolidColorBrush x:Key="SurfaceAltBrush" Color="#1F2630" />
+      <SolidColorBrush x:Key="HoverBrush" Color="#29313D" />
+      <SolidColorBrush x:Key="BorderSoftBrush" Color="#2B3340" />
+      <SolidColorBrush x:Key="TextBrush" Color="#E8ECF2" />
+      <SolidColorBrush x:Key="TextSecondaryBrush" Color="#C0C8D4" />
+      <SolidColorBrush x:Key="TextMutedBrush" Color="#8E9AAB" />
+      <SolidColorBrush x:Key="AccentBrush" Color="#2F6FE0" />
+      <SolidColorBrush x:Key="AccentHoverBrush" Color="#3F7EEE" />
+      <SolidColorBrush x:Key="AccentFgBrush" Color="#FFFFFF" />
+      <SolidColorBrush x:Key="AccentTextBrush" Color="#7DB0FF" />
+      <SolidColorBrush x:Key="AccentSoftBrush" Color="#1C2B47" />
+      <SolidColorBrush x:Key="ExploitedBgBrush" Color="#F3F4F6" />
+      <SolidColorBrush x:Key="ExploitedFgBrush" Color="#111827" />
+      <SolidColorBrush x:Key="RailBrush" Color="#12171E" />
+    </ResourceDictionary>
+  </ResourceDictionary.ThemeDictionaries>
+
+  <FontFamily x:Key="MonoFont">Cascadia Mono, Consolas, DejaVu Sans Mono, Menlo, monospace</FontFamily>
+</ResourceDictionary>

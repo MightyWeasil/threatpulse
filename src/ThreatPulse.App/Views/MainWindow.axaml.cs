@@ -1,0 +1,48 @@
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Input;
+using Avalonia.VisualTree;
+using ThreatPulse.App.Services;
+using ThreatPulse.App.ViewModels;
+
+namespace ThreatPulse.App.Views;
+
+public partial class MainWindow : Window
+{
+    private WindowPlacement? _placement;
+
+    /// <summary>When true, closing the window really closes it (app exit) instead of hiding to tray.</summary>
+    public bool AllowClose { get; set; }
+    public event EventHandler? HiddenToTray;
+
+    public MainWindow()
+    {
+        InitializeComponent();
+        NavList.AddHandler(PointerReleasedEvent, OnNavPointerReleased, handledEventsToo: true);
+    }
+
+    public void UsePlacement(WindowPlacement placement)
+    {
+        _placement = placement;
+        placement.Restore(this);
+    }
+
+    private void OnNavPointerReleased(object? sender, PointerReleasedEventArgs e)
+    {
+        // Clicking the already-selected item (e.g. while a CVE detail is open) should still navigate.
+        if (DataContext is MainWindowViewModel vm && (e.Source as Visual)?.FindAncestorOfType<ListBoxItem>()?.DataContext is NavItem item)
+            vm.NavigateTo(item.Page);
+    }
+
+    protected override void OnClosing(WindowClosingEventArgs e)
+    {
+        _placement?.Save(this);
+        if (!AllowClose && e.CloseReason is WindowCloseReason.WindowClosing)
+        {
+            e.Cancel = true;
+            Hide();
+            HiddenToTray?.Invoke(this, EventArgs.Empty);
+        }
+        base.OnClosing(e);
+    }
+}

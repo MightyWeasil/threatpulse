@@ -1,0 +1,163 @@
+using System.Collections.ObjectModel;
+using Avalonia;
+using Avalonia.Media;
+using Avalonia.Threading;
+using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
+using Microsoft.Extensions.DependencyInjection;
+using ThreatPulse.App.Services;
+using ThreatPulse.Core.Data;
+
+namespace ThreatPulse.App.ViewModels;
+
+public enum NavPage { Feed, Exploited, Briefing, Settings }
+
+public sealed record NavItem(NavPage Page, string Label, Geometry? Icon);
+
+public sealed partial class MainWindowViewModel : ViewModelBase
+{
+    private readonly IServiceProvider _sp;
+    private readonly ISyncService _sync;
+    private readonly ICveRepository _cves;
+    private readonly ModelDownloadService _dl;
+    private readonly AppController _controller;
+    private readonly DispatcherTimer _clock;
+    private ViewModelBase? _beforeDetail;
+
+    public MainWindowViewModel(IServiceProvider sp)
+    {
+        _sp = sp;
+        _sync = sp.GetRequiredService<ISyncService>();
+        _cves = sp.GetRequiredService<ICveRepository>();
+        _dl = sp.GetRequiredService<ModelDownloadService>();
+        _controller = sp.GetRequiredService<AppController>();
+        Notifications = sp.GetRequiredService<NotificationCenter>();
+        Feed = sp.GetRequiredService<LiveFeedViewModel>();
+        Exploited = sp.GetRequiredService<ExploitedViewModel>();
+        Briefing = sp.GetRequiredService<BriefingViewModel>();
+        Settings = sp.GetRequiredService<SettingsViewModel>();
+
+        NavItems =
+        [
+            new(NavPage.Feed, "Live feed", Icons.Get("IconFeed")),
+            new(NavPage.Exploited, "Exploited now", Icons.Get("IconShield")),
+            new(NavPage.Briefing, "Briefing", Icons.Get("IconDoc")),
+            new(NavPage.Settings, "Settings", Icons.Get("IconSettings")),
+        ];
+        _selectedNav = NavItems[0];
+        _current = Feed;
+
+        _sync.StateChanged += (_, _) => Dispatcher.UIThread.Post(UpdateSync);
+        _sync.DataChanged += (_, _) => Dispatcher.UIThread.Post(() => _ = UpdateUnreadAsync());
+        _dl.Changed += (_, _) => Dispatcher.UIThread.Post(UpdateAi);
+        _controller.OpenCveRequested += ShowCve;
+        _controller.RefreshRequested += () => _ = RefreshAsync();
+        _controller.OpenSettingsRequested += () => NavigateTo(NavPage.Settings);
+        _controller.ReadChanged += (_, _) => _ = UpdateUnreadAsync();
+        _controller.PauseChanged += () => OnPropertyChanged(nameof(PausedText));
+
+        _clock = new DispatcherTimer { Interval = TimeSpan.FromSeconds(30) };
+        _clock.Tick += (_, _) => OnPropertyChanged(nameof(SyncText));
+        _clock.Start();
+        UpdateSync(); UpdateAi();
+    }
+
+    public NotificationCenter Notifications { get; }
+    public LiveFeedViewModel Feed { get; }
+    public ExploitedViewModel Exploited { get; }
+    public BriefingViewModel Briefing { get; }
+    public SettingsViewModel Settings { get; }
+    public IReadOnlyList<NavItem> NavItems { get; }
+
+    [ObservableProperty] private ViewModelBase _current;
+    [ObservableProperty] private NavItem? _selectedNav;
+    [ObservableProperty] private string _searchText = "";
+    [ObservableProperty] private bool _isSyncing;
+    [ObservableProperty] private string _aiStatus = "";
+    [ObservableProperty] private string _aiStatusKind = "off";
+    [ObservableProperty] private int _unreadCritical;
+
+    public string SyncText => IsSyncing ? "Syncing…"
+        : _sync.LastError is not null ? "Last sync failed"
+        : _sync.LastSync is { } t ? $"Synced {Format.Relative(t)}" : "Not synced yet";
+    public string RefreshLabel => IsSyncing ? "Syncing" : "Refresh";
+    public bool IsDetail => Current is CveDetailViewModel;
+    public string PausedText => _controller.AlertsPaused ? "Alerts paused" : "";
+    public string TrayTooltip => UnreadCritical > 0 ? $"ThreatPulse - {UnreadCritical} unread critical" : "ThreatPulse - no unread critical";
+
+    partial void OnCurrentChanged(ViewModelBase value) => OnPropertyChanged(nameof(IsDetail));
+    partial void OnIsSyncingChanged(bool value) { OnPropertyChanged(nameof(SyncText)); OnPropertyChanged(nameof(RefreshLabel)); }
+    partial void OnUnreadCriticalChanged(int value) => OnPropertyChanged(nameof(TrayTooltip));
+
+    partial void OnSelectedNavChanged(NavItem? value)
+    {
+        if (value is not null) NavigateTo(value.Page);
+    }
+
+    partial void OnSearchTextChanged(string value)
+    {
+        Feed.Search = value;
+        if (value.Length > 0 && SelectedNav?.Page != NavPage.Feed) NavigateTo(NavPage.Feed);
+    }
+
+    public override Task ActivateAsync() => Task.WhenAll(Feed.ActivateAsync(), UpdateUnreadAsync());
+
+    public void NavigateTo(NavPage page)
+    {
+        ViewModelBase target = page switch
+        {
+            NavPage.Feed => Feed,
+            NavPage.Exploited => Exploited,
+            NavPage.Briefing => Briefing,
+            _ => Settings,
+        };
+        var item = NavItems.First(n => n.Page == page);
+        if (!ReferenceEquals(SelectedNav, item)) { SelectedNav = item; return; } // re-enters via OnSelectedNavChanged
+        _beforeDetail = null;
+        Current = target;
+        _ = target.ActivateAsync();
+    }
+
+    public async void ShowCve(string cveId)
+    {
+        _controller.ShowWindow();
+        if (Current is not CveDetailViewModel) _beforeDetail = Current;
+        var detail = ActivatorUtilities.CreateInstance<CveDetailViewModel>(_sp, cveId, (Action)Back);
+        Current = detail;
+        try { await detail.ActivateAsync(); } catch (Exception) { /* detail shows its own not-found state */ }
+    }
+
+    public void Back()
+    {
+        if (Current is not CveDetailViewModel) return;
+        Current = _beforeDetail ?? Feed;
+        _beforeDetail = null;
+        _ = Current.ActivateAsync();
+    }
+
+    [RelayCommand]
+    public async Task RefreshAsync()
+    {
+        try { await _sync.RefreshAsync(); }
+        catch (Exception ex) { Notifications.Post("Sync failed", ex.Message); }
+    }
+
+    [RelayCommand] private void ClearSearch() => SearchText = "";
+
+    private void UpdateSync()
+    {
+        IsSyncing = _sync.IsSyncing;
+        OnPropertyChanged(nameof(SyncText));
+    }
+
+    private void UpdateAi()
+    {
+        var (text, kind) = _dl.Status();
+        AiStatus = text; AiStatusKind = kind;
+    }
+
+    public async Task UpdateUnreadAsync()
+    {
+        try { UnreadCritical = await _cves.CountUnreadCriticalAsync(); } catch (Exception) { }
+    }
+}

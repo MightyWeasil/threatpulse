@@ -1,0 +1,166 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:ThreatPulse.App.ViewModels"
+             x:Class="ThreatPulse.App.Views.CveDetailView"
+             x:DataType="vm:CveDetailViewModel">
+  <Grid RowDefinitions="Auto,*">
+    <!-- Header -->
+    <Border Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource BorderSoftBrush}" BorderThickness="0,0,0,1" Padding="24,12,24,16">
+      <StackPanel Spacing="12">
+        <Button Classes="btn ghost" Command="{Binding BackCommand}" HorizontalAlignment="Left" Padding="8,4" Margin="-8,0,0,0">
+          <StackPanel Orientation="Horizontal" Spacing="8"><PathIcon Data="{StaticResource IconBack}" /><TextBlock Text="Back" /></StackPanel>
+        </Button>
+        <StackPanel Orientation="Horizontal" Spacing="10">
+          <TextBlock Text="{Binding CveId}" Classes="mono" FontSize="22" FontWeight="SemiBold" VerticalAlignment="Center" />
+          <Border Classes="pill exploited" IsVisible="{Binding InKev}" Padding="9,4" VerticalAlignment="Center">
+            <StackPanel Orientation="Horizontal" Spacing="5"><PathIcon Data="{StaticResource IconWarning}" Width="11" Height="11" /><TextBlock Text="EXPLOITED" FontSize="11" /></StackPanel>
+          </Border>
+          <Border Classes="pill" Background="{Binding SeverityBrush}" Padding="9,4" VerticalAlignment="Center"><TextBlock Text="{Binding SeverityText}" FontSize="12" /></Border>
+          <Border Classes="chip" IsVisible="{Binding HasEpss}" Padding="9,4" VerticalAlignment="Center"><TextBlock Text="{Binding EpssText}" FontSize="12" /></Border>
+        </StackPanel>
+        <TextBlock Text="{Binding Heading}" IsVisible="{Binding HasTitle}" FontSize="15" Classes="secondary" TextWrapping="Wrap" />
+        <StackPanel Orientation="Horizontal" Spacing="8">
+          <Button Classes="btn" Command="{Binding CopyIdCommand}"><StackPanel Orientation="Horizontal" Spacing="8"><PathIcon Data="{StaticResource IconCopy}" /><TextBlock Text="Copy ID" /></StackPanel></Button>
+          <Button Classes="btn" Command="{Binding OpenNvdCommand}"><StackPanel Orientation="Horizontal" Spacing="8"><PathIcon Data="{StaticResource IconExternal}" /><TextBlock Text="Open in NVD" /></StackPanel></Button>
+          <Button Classes="btn" Command="{Binding WatchPrimaryVendorCommand}" IsEnabled="{Binding HasVendors}"><StackPanel Orientation="Horizontal" Spacing="8"><PathIcon Data="{StaticResource IconPlus}" /><TextBlock Text="{Binding WatchVendorText}" /></StackPanel></Button>
+          <Button Classes="btn" Command="{Binding TogglePinCommand}"><StackPanel Orientation="Horizontal" Spacing="8"><PathIcon Data="{StaticResource IconPin}" /><TextBlock Text="{Binding PinText}" /></StackPanel></Button>
+          <Button Classes="btn" Command="{Binding ToggleReadCommand}"><StackPanel Orientation="Horizontal" Spacing="8"><PathIcon Data="{StaticResource IconCheck}" /><TextBlock Text="{Binding ReadText}" /></StackPanel></Button>
+        </StackPanel>
+      </StackPanel>
+    </Border>
+
+    <Grid Grid.Row="1" ColumnDefinitions="*,376">
+      <ScrollViewer HorizontalScrollBarVisibility="Disabled">
+        <StackPanel Spacing="16" Margin="24,20,16,24">
+          <!-- KEV -->
+          <Border Classes="card" IsVisible="{Binding InKev}" BorderBrush="{DynamicResource ExploitedBgBrush}" BorderThickness="1.5">
+            <StackPanel Spacing="6">
+              <StackPanel Orientation="Horizontal" Spacing="8">
+                <PathIcon Data="{StaticResource IconWarning}" Width="16" Height="16" />
+                <TextBlock Text="Actively exploited" Classes="h2" />
+              </StackPanel>
+              <TextBlock Text="{Binding KevText}" Classes="secondary" TextWrapping="Wrap" />
+              <TextBlock Text="{Binding KevAction}" IsVisible="{Binding HasKevAction}" TextWrapping="Wrap" />
+            </StackPanel>
+          </Border>
+
+          <Border Classes="card">
+            <StackPanel Spacing="8">
+              <StackPanel Orientation="Horizontal" Spacing="8">
+                <PathIcon Data="{StaticResource IconSparkle}" Width="14" Height="14" Foreground="{DynamicResource AccentTextBrush}" />
+                <TextBlock Text="{Binding SummaryByText}" Classes="h2" />
+              </StackPanel>
+              <TextBlock Text="{Binding SummaryText}" IsVisible="{Binding HasSummary}" TextWrapping="Wrap" FontSize="14" LineHeight="22" />
+              <TextBlock Text="Summary pending. The local model has not processed this CVE yet." IsVisible="{Binding !HasSummary}" Classes="muted" FontStyle="Italic" />
+            </StackPanel>
+          </Border>
+
+          <Border Classes="card">
+            <StackPanel Spacing="8">
+              <TextBlock Text="Description" Classes="h2" />
+              <SelectableTextBlock Text="{Binding Description}" TextWrapping="Wrap" Classes="secondary" LineHeight="21" />
+            </StackPanel>
+          </Border>
+
+          <Border Classes="card">
+            <StackPanel Spacing="12">
+              <TextBlock Text="Details" Classes="h2" />
+              <Grid ColumnDefinitions="120,*" RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto" >
+                <TextBlock Text="CVSS score" Classes="muted" Margin="0,0,0,10" />
+                <TextBlock Grid.Column="1" Text="{Binding CvssText}" Margin="0,0,0,10" />
+                <TextBlock Grid.Row="1" Text="CVSS vector" Classes="muted" Margin="0,0,0,10" />
+                <SelectableTextBlock Grid.Row="1" Grid.Column="1" Text="{Binding CvssVector}" Classes="mono" FontSize="12" TextWrapping="Wrap" Margin="0,0,0,10" />
+                <TextBlock Grid.Row="2" Text="Weakness" Classes="muted" Margin="0,0,0,10" />
+                <TextBlock Grid.Row="2" Grid.Column="1" Text="{Binding Cwe}" Margin="0,0,0,10" />
+                <TextBlock Grid.Row="3" Text="Published" Classes="muted" Margin="0,0,0,10" />
+                <TextBlock Grid.Row="3" Grid.Column="1" Text="{Binding PublishedText}" Margin="0,0,0,10" />
+                <TextBlock Grid.Row="4" Text="Vendors" Classes="muted" Margin="0,0,0,10" />
+                <ItemsControl Grid.Row="4" Grid.Column="1" ItemsSource="{Binding Vendors}" Margin="0,0,0,10">
+                  <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                  <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="vm:VendorChipViewModel">
+                      <Button Classes="chipbtn" Command="{Binding Command}" ToolTip.Tip="{Binding Tooltip}" Margin="0,0,6,4"><TextBlock Text="{Binding Name}" /></Button>
+                    </DataTemplate>
+                  </ItemsControl.ItemTemplate>
+                </ItemsControl>
+                <TextBlock Grid.Row="5" Text="Products" Classes="muted" />
+                <ItemsControl Grid.Row="5" Grid.Column="1" ItemsSource="{Binding Products}">
+                  <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                  <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="x:String"><Border Classes="chip" Margin="0,0,6,4"><TextBlock Text="{Binding}" /></Border></DataTemplate>
+                  </ItemsControl.ItemTemplate>
+                </ItemsControl>
+              </Grid>
+            </StackPanel>
+          </Border>
+
+          <Border Classes="card" IsVisible="{Binding HasRelated}">
+            <StackPanel Spacing="8">
+              <TextBlock Text="Related news" Classes="h2" />
+              <ItemsControl ItemsSource="{Binding RelatedNews}">
+                <ItemsControl.ItemTemplate>
+                  <DataTemplate x:DataType="vm:RelatedNewsRow">
+                    <Button Classes="btn ghost" Command="{Binding OpenCommand}" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Padding="0,6">
+                      <StackPanel Spacing="2">
+                        <TextBlock Text="{Binding Item.Title}" TextWrapping="Wrap" FontWeight="Medium" />
+                        <TextBlock Text="{Binding Relative}" Classes="muted caption" />
+                      </StackPanel>
+                    </Button>
+                  </DataTemplate>
+                </ItemsControl.ItemTemplate>
+              </ItemsControl>
+            </StackPanel>
+          </Border>
+
+          <Border Classes="card" IsVisible="{Binding HasReferences}">
+            <StackPanel Spacing="6">
+              <TextBlock Text="References" Classes="h2" />
+              <ItemsControl ItemsSource="{Binding References}">
+                <ItemsControl.ItemTemplate>
+                  <DataTemplate x:DataType="vm:ReferenceLink">
+                    <Button Classes="btn link" Command="{Binding OpenCommand}" ToolTip.Tip="{Binding Url}" Padding="0,4" HorizontalAlignment="Left">
+                      <StackPanel Orientation="Horizontal" Spacing="8"><PathIcon Data="{StaticResource IconExternal}" Width="12" Height="12" /><TextBlock Text="{Binding Display}" /></StackPanel>
+                    </Button>
+                  </DataTemplate>
+                </ItemsControl.ItemTemplate>
+              </ItemsControl>
+            </StackPanel>
+          </Border>
+        </StackPanel>
+      </ScrollViewer>
+
+      <!-- Ask AI -->
+      <Border Grid.Column="1" Classes="card" Margin="0,20,24,24">
+        <Grid RowDefinitions="Auto,Auto,Auto,*,Auto" RowSpacing="12">
+          <StackPanel Orientation="Horizontal" Spacing="8">
+            <PathIcon Data="{StaticResource IconSparkle}" Width="14" Height="14" Foreground="{DynamicResource AccentTextBrush}" />
+            <TextBlock Text="Ask AI" Classes="h2" />
+          </StackPanel>
+          <StackPanel Grid.Row="1" Spacing="6">
+            <Button Classes="btn sm" Command="{Binding UseSuggestionCommand}" CommandParameter="What should I do first?" HorizontalAlignment="Left"><TextBlock Text="What should I do first?" /></Button>
+            <Button Classes="btn sm" Command="{Binding UseSuggestionCommand}" CommandParameter="Which versions are affected and what is the fix?" HorizontalAlignment="Left"><TextBlock Text="Which versions are affected?" /></Button>
+          </StackPanel>
+          <Grid Grid.Row="2" ColumnDefinitions="*,Auto" ColumnSpacing="8">
+            <TextBox Text="{Binding Question}" Watermark="Ask about impact or mitigation" AcceptsReturn="False" VerticalContentAlignment="Center">
+              <TextBox.KeyBindings><KeyBinding Gesture="Enter" Command="{Binding AskCommand}" /></TextBox.KeyBindings>
+            </TextBox>
+            <Button Grid.Column="1" Classes="btn primary" Command="{Binding AskCommand}" IsEnabled="{Binding !IsAsking}" Padding="12,0" MinHeight="32">
+              <PathIcon Data="{StaticResource IconSend}" Width="14" Height="14" />
+            </Button>
+          </Grid>
+          <ScrollViewer Grid.Row="3" HorizontalScrollBarVisibility="Disabled">
+            <StackPanel Spacing="8">
+              <TextBlock Text="Thinking…" Classes="muted" IsVisible="{Binding IsAsking}" />
+              <TextBlock Text="{Binding AskError}" IsVisible="{Binding AskError, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" Foreground="#B91C1C" TextWrapping="Wrap" />
+              <Border Classes="chip" Padding="12,10" CornerRadius="8" IsVisible="{Binding HasAnswer}">
+                <SelectableTextBlock Text="{Binding Answer}" TextWrapping="Wrap" FontSize="13" LineHeight="20" Foreground="{DynamicResource TextBrush}" />
+              </Border>
+              <TextBlock Text="{Binding AnswerBy, StringFormat='Answered by {0}'}" Classes="muted caption" IsVisible="{Binding HasAnswer}" />
+            </StackPanel>
+          </ScrollViewer>
+          <TextBlock Grid.Row="4" Text="AI answers can be wrong. Verify against the vendor advisory before acting." Classes="muted caption" TextWrapping="Wrap" />
+        </Grid>
+      </Border>
+    </Grid>
+  </Grid>
+</UserControl>

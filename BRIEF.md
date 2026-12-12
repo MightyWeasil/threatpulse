@@ -55,3 +55,11 @@ Network is open (NuGet, GitHub, NVD, CISA, FIRST, Hugging Face). Package version
 - `SyncEngine(ICveListClient, INvdClient, IKevClient, IEpssClient, IRssClient, ICveRepository, INewsRepository, IKeyValueStore, Func<AppSettings>, TimeProvider? = null, ILogger<SyncEngine>? = null, IReadOnlyList<FeedSource>? = null)`; `SyncScheduler(ISyncRunner, Func<AppSettings>, TimeProvider? = null, ILogger<SyncScheduler>? = null)`; `AlertEngine(Func<AppSettings>)` or `(AppSettings)`.
 - `AlertEngine.Evaluate` compares quiet hours with `now.TimeOfDay`: pass `DateTimeOffset.Now` (local).
 - Live smoke tests: `THREATPULSE_LIVE=1 dotnet test ... --filter Category=Live`.
+
+## UI notes (ThreatPulse.App)
+- `Services/AppHost.cs` is the only place that knows concrete types. Default = in-memory fakes from `DesignData/`; define `REAL_SERVICES`
+  (e.g. `<DefineConstants>$(DefineConstants);REAL_SERVICES</DefineConstants>`) to wire the Core classes. `Services/RealAdapters.cs`
+  (`RealSyncService`, `RealBriefingGenerator`) is compiled only with REAL_SERVICES and assumes `SyncEngine.Completed`, `BriefingService.GenerateAsync`.
+- App TFM: plain `net10.0`; when publishing with `-r win-x64` (or `-p:UseWindowsTfm=true`) it switches to `net10.0-windows10.0.19041.0`
+  (EnableWindowsTargeting) so `WindowsToastNotifier` (Microsoft.Toolkit.Uwp.Notifications) compiles in.
+- Screenshots: `dotnet test tests/ThreatPulse.App.Tests --artifacts-path /tmp/art-x` writes PNGs to `artifacts/screens/`.
