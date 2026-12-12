@@ -54,12 +54,12 @@
                       </StackPanel>
                     </StackPanel>
                     <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
-                      <Button Classes="btn primary" Command="{Binding DownloadCommand}" IsVisible="{Binding CanDownload}" IsEnabled="{Binding DownloadEnabled}">
+                      <Button Classes="btn primary" Command="{Binding DownloadCommand}" IsVisible="{Binding CanDownload}" IsEnabled="{Binding DownloadEnabled}" AutomationProperties.Name="Download">
                         <StackPanel Orientation="Horizontal" Spacing="8"><PathIcon Data="{StaticResource IconDownload}" /><TextBlock Text="Download" /></StackPanel>
                       </Button>
-                      <Button Classes="btn" Command="{Binding CancelCommand}" IsVisible="{Binding IsDownloading}"><TextBlock Text="Cancel" /></Button>
-                      <Button Classes="btn primary" Command="{Binding UseCommand}" IsVisible="{Binding CanUse}"><TextBlock Text="Use" /></Button>
-                      <Button Classes="btn" Command="{Binding DeleteCommand}" IsVisible="{Binding IsInstalled}" ToolTip.Tip="Delete model file">
+                      <Button Classes="btn" Command="{Binding CancelCommand}" IsVisible="{Binding IsDownloading}" AutomationProperties.Name="Cancel"><TextBlock Text="Cancel" /></Button>
+                      <Button Classes="btn primary" Command="{Binding UseCommand}" IsVisible="{Binding CanUse}" AutomationProperties.Name="Use"><TextBlock Text="Use" /></Button>
+                      <Button Classes="btn" Command="{Binding DeleteCommand}" IsVisible="{Binding IsInstalled}" ToolTip.Tip="Delete model file" AutomationProperties.Name="Delete model file">
                         <PathIcon Data="{StaticResource IconTrash}" />
                       </Button>
                     </StackPanel>
@@ -81,7 +81,7 @@
           </StackPanel>
           <Grid ColumnDefinitions="200,*,Auto" ColumnSpacing="8" Classes="row">
             <TextBlock Text="Anthropic API key" Classes="label" />
-            <TextBox Grid.Column="1" Text="{Binding ClaudeApiKey}" PasswordChar="•" Watermark="sk-ant-..." />
+            <TextBox Grid.Column="1" Text="{Binding ClaudeApiKey}" PasswordChar="•" Watermark="sk-ant-..." AutomationProperties.Name="Anthropic API key" />
             <Button Grid.Column="2" Classes="btn" Command="{Binding SaveClaudeKeyCommand}" Content="Save" />
           </Grid>
           <CheckBox IsChecked="{Binding UseClaudeCode}" Content="Use Claude Code if installed (runs on your own Claude login)" />
@@ -111,7 +111,7 @@
           <TextBlock Text="Data" Classes="h2" />
           <Grid ColumnDefinitions="200,*,Auto" ColumnSpacing="8" Classes="row">
             <TextBlock Text="NVD API key" Classes="label" />
-            <TextBox Grid.Column="1" Text="{Binding NvdApiKey}" PasswordChar="•" Watermark="Optional. Speeds up syncing" />
+            <TextBox Grid.Column="1" Text="{Binding NvdApiKey}" PasswordChar="•" Watermark="Optional. Speeds up syncing" AutomationProperties.Name="NVD API key" />
             <Button Grid.Column="2" Classes="btn" Command="{Binding SaveNvdKeyCommand}" Content="Save" />
           </Grid>
           <Grid ColumnDefinitions="200,220" Classes="row">
@@ -154,7 +154,7 @@
                   <StackPanel Orientation="Horizontal" Spacing="6">
                     <TextBlock Text="{Binding Label}" Foreground="{DynamicResource AccentTextBrush}" FontWeight="Medium" VerticalAlignment="Center" />
                     <TextBlock Text="{Binding KindText}" Classes="muted caption" VerticalAlignment="Center" />
-                    <Button Classes="btn ghost sm" Command="{Binding RemoveCommand}" Padding="5" CornerRadius="10" ToolTip.Tip="Remove">
+                    <Button Classes="btn ghost sm" Command="{Binding RemoveCommand}" Padding="5" CornerRadius="10" ToolTip.Tip="Remove" AutomationProperties.Name="Remove">
                       <PathIcon Data="{StaticResource IconClose}" Width="9" Height="9" Foreground="{DynamicResource AccentTextBrush}" />
                     </Button>
                   </StackPanel>
@@ -164,10 +164,10 @@
           </ItemsControl>
           <StackPanel Orientation="Horizontal" Spacing="8">
             <ComboBox ItemsSource="{Binding WatchKinds}" SelectedIndex="{Binding NewWatchKind}" Width="120" />
-            <TextBox Text="{Binding NewWatchValue}" Watermark="e.g. Fortinet, Exchange Server, ransomware" Width="320">
+            <TextBox Text="{Binding NewWatchValue}" Watermark="e.g. Fortinet, Exchange Server, ransomware" AutomationProperties.Name="New watchlist vendor, product or keyword" Width="320">
               <TextBox.KeyBindings><KeyBinding Gesture="Enter" Command="{Binding AddWatchCommand}" /></TextBox.KeyBindings>
             </TextBox>
-            <Button Classes="btn" Command="{Binding AddWatchCommand}"><StackPanel Orientation="Horizontal" Spacing="6"><PathIcon Data="{StaticResource IconPlus}" /><TextBlock Text="Add" /></StackPanel></Button>
+            <Button Classes="btn" Command="{Binding AddWatchCommand}" AutomationProperties.Name="Add"><StackPanel Orientation="Horizontal" Spacing="6"><PathIcon Data="{StaticResource IconPlus}" /><TextBlock Text="Add" /></StackPanel></Button>
           </StackPanel>
         </StackPanel>
       </Border>

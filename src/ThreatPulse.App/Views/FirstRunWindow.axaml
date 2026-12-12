@@ -45,7 +45,7 @@
         <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
         <ItemsControl.ItemTemplate>
           <DataTemplate x:DataType="vm:VendorPickViewModel">
-            <ToggleButton Classes="togglechip" IsChecked="{Binding IsSelected}" Margin="0,0,8,8" Content="{Binding Name}" />
+            <ToggleButton Classes="togglechip" IsChecked="{Binding IsSelected}" AutomationProperties.Name="{Binding Name}" Margin="0,0,8,8" Content="{Binding Name}" />
           </DataTemplate>
         </ItemsControl.ItemTemplate>
       </ItemsControl>

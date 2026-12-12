@@ -24,6 +24,8 @@ public sealed partial class LiveFeedViewModel : ViewModelBase
         _cves = cves; _news = news; _controller = controller; _shell = shell;
         _controller.ReadChanged += OnReadChanged;
         sync.DataChanged += (_, _) => OnDataChanged();
+        sync.StateChanged += (_, _) => OnPropertyChanged(nameof(EmptyText));
+        _syncSvc = sync;
     }
 
     public ObservableCollection<FeedItemViewModel> Items { get; } = [];
@@ -45,6 +47,10 @@ public sealed partial class LiveFeedViewModel : ViewModelBase
     public bool AtTop { get; set; } = true;
 
     public bool IsEmpty => !IsLoading && Items.Count == 0;
+    private readonly ISyncService _syncSvc;
+    public string EmptyText => _syncSvc.IsSyncing && _syncSvc.LastSync is null
+        ? "Fetching the latest CVEs and news. The first sync takes a few minutes; items appear when it finishes."
+        : "No items match these filters.";
     public string CountText => Items.Count == 0 ? "" : HasMore ? $"{Items.Count}+ items" : $"{Items.Count} items";
 
     partial void OnTypeIndexChanged(int value) => ScheduleReload();

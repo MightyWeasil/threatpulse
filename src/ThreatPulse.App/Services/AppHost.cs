@@ -1,3 +1,4 @@
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.DependencyInjection;
 using ThreatPulse.App.DesignData;
 using ThreatPulse.App.ViewModels;
@@ -111,6 +112,9 @@ public static class AppHost
         var aiHttp = new HttpClient { Timeout = TimeSpan.FromMinutes(5) };
         aiHttp.DefaultRequestHeaders.UserAgent.ParseAdd(ua);
 
+        s.AddLogging(b => b.SetMinimumLevel(LogLevel.Debug).AddProvider(new FileLoggerProvider(paths.LogsDirectory)));
+        static ILogger<T> Log<T>(IServiceProvider sp) => sp.GetRequiredService<ILogger<T>>();
+
         var db = new SqliteDatabase(paths.DatabasePath);
         db.InitializeAsync().GetAwaiter().GetResult(); // schema must exist before the first view queries
         s.AddSingleton<IDatabase>(db);
@@ -127,26 +131,27 @@ public static class AppHost
         s.AddSingleton<IModelCatalog>(sp => sp.GetRequiredService<ModelCatalog>());
         s.AddSingleton<IModelStore>(sp => new ModelStore(paths.ModelsDirectory, sp.GetRequiredService<ModelCatalog>(), modelHttp,
             sp.GetRequiredService<AppSettings>(), _ => sp.GetRequiredService<SettingsService>().Save()));
-        s.AddSingleton<ILocalEngine>(sp => new LlamaServerEngine(sp.GetRequiredService<AppSettings>(), sp.GetRequiredService<IModelStore>(), paths));
+        s.AddSingleton<ILocalEngine>(sp => new LlamaServerEngine(sp.GetRequiredService<AppSettings>(), sp.GetRequiredService<IModelStore>(), paths, logger: Log<LlamaServerEngine>(sp)));
 
         // Summarisers
         s.AddSingleton<ISummarizer>(sp => new LocalSummarizer(sp.GetRequiredService<ILocalEngine>(), aiHttp, sp.GetRequiredService<IModelStore>()));
         s.AddSingleton<ISummarizer>(sp => new ClaudeApiSummarizer(aiHttp, sp.GetRequiredService<AppSettings>(), sp.GetRequiredService<ISecretStore>()));
         s.AddSingleton<ISummarizer>(sp => new ClaudeCodeSummarizer(sp.GetRequiredService<AppSettings>()));
-        s.AddSingleton<ISummarizerRouter>(sp => new SummarizerRouter(sp.GetRequiredService<AppSettings>(), sp.GetServices<ISummarizer>()));
+        s.AddSingleton<ISummarizerRouter>(sp => new SummarizerRouter(sp.GetRequiredService<AppSettings>(), sp.GetServices<ISummarizer>(), Log<SummarizerRouter>(sp)));
         s.AddSingleton(sp => new SummaryWorker(sp.GetRequiredService<ICveRepository>(), sp.GetRequiredService<INewsRepository>(),
-            sp.GetRequiredService<ISummarizerRouter>(), sp.GetRequiredService<AppSettings>(), PowerStatus.IsOnBattery));
+            sp.GetRequiredService<ISummarizerRouter>(), sp.GetRequiredService<AppSettings>(), PowerStatus.IsOnBattery, Log<SummaryWorker>(sp)));
         s.AddSingleton(sp => new BriefingService(sp.GetRequiredService<ICveRepository>(), sp.GetRequiredService<INewsRepository>(),
             sp.GetRequiredService<IBriefingRepository>(), sp.GetRequiredService<ISummarizerRouter>()));
         s.AddSingleton<IBriefingGenerator, RealBriefingGenerator>();
 
         // Feeds + sync
         s.AddSingleton(sp => new SyncEngine(
-            new CveListClient(feedHttp), new NvdClient(feedHttp, () => sp.GetRequiredService<ISecretStore>().Get(SecretNames.NvdApiKey)),
-            new KevClient(feedHttp), new EpssClient(feedHttp), new RssClient(feedHttp),
+            new CveListClient(feedHttp, Log<CveListClient>(sp)),
+            new NvdClient(feedHttp, () => sp.GetRequiredService<ISecretStore>().Get(SecretNames.NvdApiKey), Log<NvdClient>(sp)),
+            new KevClient(feedHttp, Log<KevClient>(sp)), new EpssClient(feedHttp, Log<EpssClient>(sp)), new RssClient(feedHttp, Log<RssClient>(sp)),
             sp.GetRequiredService<ICveRepository>(), sp.GetRequiredService<INewsRepository>(), sp.GetRequiredService<IKeyValueStore>(),
-            () => sp.GetRequiredService<AppSettings>()));
-        s.AddSingleton(sp => new SyncScheduler(sp.GetRequiredService<SyncEngine>(), () => sp.GetRequiredService<AppSettings>()));
+            () => sp.GetRequiredService<AppSettings>(), logger: Log<SyncEngine>(sp)));
+        s.AddSingleton(sp => new SyncScheduler(sp.GetRequiredService<SyncEngine>(), () => sp.GetRequiredService<AppSettings>(), logger: Log<SyncScheduler>(sp)));
         s.AddSingleton(sp => new AlertEngine(() => sp.GetRequiredService<AppSettings>()));
         s.AddSingleton<RealSyncService>();
         s.AddSingleton<ISyncService>(sp => sp.GetRequiredService<RealSyncService>());

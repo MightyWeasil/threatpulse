@@ -232,13 +232,13 @@ public class SyncEngineTests : IDisposable
     }
 
     [Fact]
-    public async Task Record_fetching_is_bounded_to_four_parallel()
+    public async Task Record_fetching_is_bounded_to_eight_parallel()
     {
         _list.Ids = Enumerable.Range(1, 30).Select(i => $"CVE-2024-{i}").ToList();
         foreach (var id in _list.Ids) _list.Records[id] = C(id);
         var res = await Engine().RunOnceAsync();
         Assert.Equal(30, res.NewCves);
-        Assert.InRange(_list.MaxInFlight, 2, 4);
+        Assert.InRange(_list.MaxInFlight, 2, 8);
     }
 
     [Fact]

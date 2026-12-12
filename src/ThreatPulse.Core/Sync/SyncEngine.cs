@@ -11,7 +11,8 @@ namespace ThreatPulse.Core.Sync;
 /// <summary>Runs one sync cycle across all sources. Each source is isolated so one failure doesn't stop the rest.</summary>
 public sealed class SyncEngine : ISyncRunner
 {
-    private const int RecordParallelism = 4;
+    private const int RecordParallelism = 8;
+    private const int ChunkSize = 400;
     private static readonly TimeSpan EpssWindow = TimeSpan.FromDays(30);
     public const double HighEpssThreshold = 0.5;
 
@@ -27,6 +28,8 @@ public sealed class SyncEngine : ISyncRunner
     private readonly TimeProvider _time;
     private readonly ILogger _log;
     private readonly IReadOnlyList<FeedSource> _feeds;
+    /// <summary>Raised during a cycle each time a batch of records has been saved (UI can refresh early).</summary>
+    public event EventHandler? PartialDataSaved;
     private readonly SemaphoreSlim _gate = new(1, 1);
 
     public event EventHandler<SyncProgress>? Progress;
@@ -142,25 +145,30 @@ public sealed class SyncEngine : ISyncRunner
         {
             var since = await Cursor(SyncKeys.CveListLast);
             var ids = await e._cveList.GetChangedSinceAsync(since, ct);
-            var fetched = new ConcurrentBag<CveRecord>();
             var failures = 0;
             var done = 0;
-            await Parallel.ForEachAsync(ids, new ParallelOptions { MaxDegreeOfParallelism = RecordParallelism, CancellationToken = ct }, async (id, token) =>
+            // Fetch and save in chunks (newest first) so the UI can show records while a long first sync runs.
+            foreach (var chunk in ids.Chunk(ChunkSize))
             {
-                try
+                var fetched = new ConcurrentBag<CveRecord>();
+                await Parallel.ForEachAsync(chunk, new ParallelOptions { MaxDegreeOfParallelism = RecordParallelism, CancellationToken = ct }, async (id, token) =>
                 {
-                    var rec = await e._cveList.GetRecordAsync(id, token);
-                    if (rec is not null) fetched.Add(rec);
-                }
-                catch (Exception ex) when (ex is not OperationCanceledException)
-                {
-                    Interlocked.Increment(ref failures);
-                    e._log.LogDebug(ex, "Failed to fetch {Id}", id);
-                }
-                var n = Interlocked.Increment(ref done);
-                if (n % 50 == 0) e.Report($"Fetching CVE records ({n}/{ids.Count})", 5 + 20 * n / Math.Max(1, ids.Count));
-            });
-            await UpsertTrackedAsync(fetched.ToList(), ct);
+                    try
+                    {
+                        var rec = await e._cveList.GetRecordAsync(id, token);
+                        if (rec is not null) fetched.Add(rec);
+                    }
+                    catch (Exception ex) when (ex is not OperationCanceledException)
+                    {
+                        Interlocked.Increment(ref failures);
+                        e._log.LogDebug(ex, "Failed to fetch {Id}", id);
+                    }
+                    var n = Interlocked.Increment(ref done);
+                    if (n % 50 == 0) e.Report($"Fetching CVE records ({n:N0} of {ids.Count:N0})", 5 + 20 * n / Math.Max(1, ids.Count));
+                });
+                await UpsertTrackedAsync(fetched.ToList(), ct);
+                e.PartialDataSaved?.Invoke(e, EventArgs.Empty);
+            }
             if (failures > 0)
                 result.Errors.Add($"CVE List: {failures} of {ids.Count} records failed to download (will retry next cycle)");
             else

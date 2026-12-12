@@ -77,7 +77,7 @@ public sealed partial class MainWindowViewModel : ViewModelBase
     [ObservableProperty] private string _aiStatusKind = "off";
     [ObservableProperty] private int _unreadCritical;
 
-    public string SyncText => IsSyncing ? "Syncing…"
+    public string SyncText => IsSyncing ? (_sync.ProgressText ?? "Syncing…")
         : _sync.LastError is not null ? "Last sync failed"
         : _sync.LastSync is { } t ? $"Synced {Format.Relative(t)}" : "Not synced yet";
     public string RefreshLabel => IsSyncing ? "Syncing" : "Refresh";

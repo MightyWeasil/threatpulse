@@ -9,13 +9,13 @@
       <WrapPanel>
         <ListBox Classes="seg" ItemsSource="{Binding TypeOptions}" SelectedIndex="{Binding TypeIndex}" Margin="0,0,12,8" VerticalAlignment="Center" />
         <ComboBox ItemsSource="{Binding SeverityOptions}" SelectedIndex="{Binding MinSeverityIndex}" Width="156" Margin="0,0,12,8" VerticalAlignment="Center" />
-        <ToggleButton Classes="togglechip" IsChecked="{Binding ExploitedOnly}" Margin="0,0,12,8" VerticalAlignment="Center" MinHeight="32">
+        <ToggleButton Classes="togglechip" IsChecked="{Binding ExploitedOnly}" AutomationProperties.Name="Exploited only" Margin="0,0,12,8" VerticalAlignment="Center" MinHeight="32">
           <StackPanel Orientation="Horizontal" Spacing="6">
             <PathIcon Data="{StaticResource IconWarning}" Width="12" Height="12" />
             <TextBlock Text="Exploited only" />
           </StackPanel>
         </ToggleButton>
-        <TextBox Text="{Binding Vendor}" Watermark="Filter by vendor" Width="170" Margin="0,0,12,8" VerticalAlignment="Center" />
+        <TextBox Text="{Binding Vendor}" Watermark="Filter by vendor" AutomationProperties.Name="Filter by vendor" Width="170" Margin="0,0,12,8" VerticalAlignment="Center" />
         <ListBox Classes="seg" ItemsSource="{Binding RangeOptions}" SelectedIndex="{Binding RangeIndex}" Margin="0,0,12,8" VerticalAlignment="Center" />
         <TextBlock Text="{Binding CountText}" Classes="muted caption" VerticalAlignment="Center" Margin="4,0,0,8" />
       </WrapPanel>
@@ -27,7 +27,7 @@
         <ListBox.DataTemplates>
           <!-- CVE card -->
           <DataTemplate DataType="vm:CveItemViewModel">
-            <Button Classes="cardbtn" Command="{Binding OpenCommand}">
+            <Button Classes="cardbtn" Command="{Binding OpenCommand}" AutomationProperties.Name="{Binding CveId}">
               <Border Classes="card" Padding="0" ClipToBounds="True">
                 <Grid ColumnDefinitions="4,*">
                   <Border Background="{DynamicResource ExploitedBgBrush}" IsVisible="{Binding InKev}" />
@@ -64,7 +64,7 @@
           </DataTemplate>
           <!-- News card -->
           <DataTemplate DataType="vm:NewsEntryViewModel">
-            <Button Classes="cardbtn" Command="{Binding OpenCommand}">
+            <Button Classes="cardbtn" Command="{Binding OpenCommand}" AutomationProperties.Name="{Binding Title}">
               <Border Classes="card" Padding="0" ClipToBounds="True">
                 <Grid ColumnDefinitions="4,28,*" Margin="0,12,16,12">
                   <Ellipse Grid.Column="1" Width="8" Height="8" Fill="{DynamicResource AccentBrush}" IsVisible="{Binding IsUnread}" VerticalAlignment="Top" HorizontalAlignment="Center" Margin="0,5,0,0" />
@@ -89,7 +89,7 @@
                         <ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel Orientation="Horizontal" Spacing="6" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
                         <ItemsControl.ItemTemplate>
                           <DataTemplate x:DataType="x:String">
-                            <Button Classes="chipbtn" Command="{Binding $parent[ItemsControl].((vm:NewsEntryViewModel)DataContext).OpenCveCommand}" CommandParameter="{Binding}">
+                            <Button Classes="chipbtn" Command="{Binding $parent[ItemsControl].((vm:NewsEntryViewModel)DataContext).OpenCveCommand}" CommandParameter="{Binding}" AutomationProperties.Name="{Binding}">
                               <TextBlock Text="{Binding}" Classes="mono" />
                             </Button>
                           </DataTemplate>
@@ -104,7 +104,7 @@
         </ListBox.DataTemplates>
       </ListBox>
 
-      <TextBlock Text="No items match these filters." Classes="muted" HorizontalAlignment="Center" VerticalAlignment="Center" IsVisible="{Binding IsEmpty}" />
+      <TextBlock Text="{Binding EmptyText}" TextWrapping="Wrap" MaxWidth="420" TextAlignment="Center" Classes="muted" HorizontalAlignment="Center" VerticalAlignment="Center" IsVisible="{Binding IsEmpty}" />
       <Button Classes="btn primary" Command="{Binding RefreshListCommand}" Content="New items available. Show them" IsVisible="{Binding NewItemsAvailable}"
               HorizontalAlignment="Center" VerticalAlignment="Top" Margin="0,12,0,0" />
     </Panel>

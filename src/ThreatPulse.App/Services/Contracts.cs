@@ -22,6 +22,8 @@ public interface ISyncService
 {
     bool IsSyncing { get; }
     DateTimeOffset? LastSync { get; }
+    /// <summary>Current stage while syncing, e.g. "Fetching CVE records (2300/4693)".</summary>
+    string? ProgressText => null;
     string? LastError { get; }
     event EventHandler? StateChanged;
     /// <summary>Raised on the UI thread after a sync that may have changed stored data.</summary>

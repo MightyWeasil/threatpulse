@@ -1,5 +1,6 @@
 #if REAL_SERVICES
 using Avalonia.Threading;
+using Microsoft.Extensions.Logging;
 using ThreatPulse.Core;
 using ThreatPulse.Core.Ai;
 using ThreatPulse.Core.Alerts;
@@ -34,20 +35,30 @@ public sealed class RealSyncService : ISyncService
     private readonly AppSettings _settings;
     private readonly SemaphoreSlim _summaryGate = new(1, 1);
     private int _running;
+    private readonly ILogger<RealSyncService> _log;
     private const int BulkThreshold = 300;
 
     public RealSyncService(SyncEngine engine, SyncScheduler scheduler, IWatchlistRepository watch, IBriefingRepository briefings,
-        AlertEngine alerts, SummaryWorker summaries, BriefingService briefing, INotifier notifier, AppSettings settings)
+        AlertEngine alerts, SummaryWorker summaries, BriefingService briefing, INotifier notifier, AppSettings settings,
+        ILogger<RealSyncService> log)
     {
+        _log = log;
         _engine = engine; _scheduler = scheduler; _watch = watch; _briefings = briefings; _alerts = alerts;
         _summaries = summaries; _briefing = briefing; _notifier = notifier; _settings = settings;
-        _engine.Progress += (_, _) => { if (Interlocked.Exchange(ref _running, 1) == 0) Post(() => StateChanged?.Invoke(this, EventArgs.Empty)); };
+        _engine.Progress += (_, p) =>
+        {
+            Interlocked.Exchange(ref _running, 1);
+            ProgressText = p.Stage;
+            Post(() => StateChanged?.Invoke(this, EventArgs.Empty));
+        };
         _engine.Completed += (_, result) => _ = OnCompletedAsync(result);
+        _engine.PartialDataSaved += (_, _) => Post(() => DataChanged?.Invoke(this, EventArgs.Empty));
     }
 
     public bool IsSyncing => Volatile.Read(ref _running) > 0;
     public DateTimeOffset? LastSync { get; private set; }
     public string? LastError { get; private set; }
+    public string? ProgressText { get; private set; }
     public event EventHandler? StateChanged;
     public event EventHandler? DataChanged;
 
@@ -64,7 +75,11 @@ public sealed class RealSyncService : ISyncService
         if (result.Skipped) return;
         LastSync = result.FinishedAt.ToLocalTime();
         LastError = result.HasErrors ? string.Join("; ", result.Errors) : null;
+        _log.LogInformation("Sync finished in {Seconds:F0}s: {New} new CVEs, {Updated} updated, {Kev} new KEV, {News} news, {Errors} errors {ErrorText}",
+            (result.FinishedAt - result.StartedAt).TotalSeconds, result.NewCves, result.UpdatedCves, result.NewKevEntries, result.NewNewsCount,
+            result.Errors.Count, LastError ?? "");
         Interlocked.Exchange(ref _running, 0);
+        ProgressText = null;
 
         try
         {
@@ -82,7 +97,7 @@ public sealed class RealSyncService : ISyncService
                 Post(() => { foreach (var a in alerts.Take(5)) _notifier.Show(a); }); // never more than 5 toasts per cycle
             }
         }
-        catch (Exception ex) { System.Diagnostics.Trace.WriteLine($"Alerting failed: {ex.Message}"); }
+        catch (Exception ex) { _log.LogWarning(ex, "Alerting failed"); }
 
         Post(() => { StateChanged?.Invoke(this, EventArgs.Empty); DataChanged?.Invoke(this, EventArgs.Empty); });
         await RunSummariesAsync();
@@ -98,7 +113,7 @@ public sealed class RealSyncService : ISyncService
             {
                 int done;
                 try { done = await _summaries.ProcessPendingAsync(CancellationToken.None); }
-                catch (Exception ex) { System.Diagnostics.Trace.WriteLine($"Summaries failed: {ex.Message}"); break; }
+                catch (Exception ex) { _log.LogWarning(ex, "Summaries failed"); break; }
                 if (done == 0) break;
                 Post(() => DataChanged?.Invoke(this, EventArgs.Empty));
             }
@@ -128,7 +143,7 @@ public sealed class RealSyncService : ISyncService
                 }
             }
             catch (OperationCanceledException) { break; }
-            catch (Exception ex) { System.Diagnostics.Trace.WriteLine($"Briefing failed: {ex.Message}"); }
+            catch (Exception ex) { _log.LogWarning(ex, "Briefing failed"); }
         } while (await timer.WaitForNextTickAsync(ct).ConfigureAwait(false));
     }
 

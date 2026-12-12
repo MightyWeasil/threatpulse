@@ -24,7 +24,7 @@
           </Border>
           <TextBlock Text="ThreatPulse" FontSize="16" FontWeight="SemiBold" VerticalAlignment="Center" />
         </StackPanel>
-        <TextBox Grid.Column="1" Text="{Binding SearchText}" Watermark="Search CVEs, vendors, news" MaxWidth="460" HorizontalAlignment="Left" Width="460"
+        <TextBox Grid.Column="1" Text="{Binding SearchText}" Watermark="Search CVEs, vendors, news" AutomationProperties.Name="Search CVEs, vendors and news" MaxWidth="460" HorizontalAlignment="Left" Width="460"
                  Margin="24,0,0,0" VerticalAlignment="Center" CornerRadius="8" MinHeight="34" Height="34" Padding="4,0">
           <TextBox.InnerLeftContent>
             <PathIcon Data="{StaticResource IconSearch}" Width="15" Height="15" Margin="10,0,4,0" Foreground="{DynamicResource TextMutedBrush}" />
@@ -40,7 +40,7 @@
             </StackPanel>
           </Border>
           <TextBlock Text="{Binding SyncText}" Classes="muted caption" VerticalAlignment="Center" />
-          <Button Classes="btn" Command="{Binding RefreshCommand}" IsEnabled="{Binding !IsSyncing}" MinWidth="104" HorizontalContentAlignment="Center">
+          <Button Classes="btn" Command="{Binding RefreshCommand}" IsEnabled="{Binding !IsSyncing}" AutomationProperties.Name="{Binding RefreshLabel}" MinWidth="104" HorizontalContentAlignment="Center">
             <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Center">
               <Panel Width="14" Height="14" VerticalAlignment="Center">
                 <PathIcon Data="{StaticResource IconRefresh}" IsVisible="{Binding !IsSyncing}" />
@@ -65,7 +65,7 @@
           <ListBox Name="NavList" Classes="nav" ItemsSource="{Binding NavItems}" SelectedItem="{Binding SelectedNav}">
             <ListBox.ItemTemplate>
               <DataTemplate x:DataType="vm:NavItem">
-                <StackPanel Orientation="Horizontal" Spacing="12">
+                <StackPanel Orientation="Horizontal" Spacing="12" AutomationProperties.Name="{Binding Label}">
                   <PathIcon Data="{Binding Icon}" Width="18" Height="18" />
                   <TextBlock Text="{Binding Label}" VerticalAlignment="Center" />
                 </StackPanel>
@@ -81,14 +81,14 @@
         <ItemsControl ItemsSource="{Binding Notifications.Items}" HorizontalAlignment="Right" VerticalAlignment="Top" Width="360" Margin="0,16,16,0">
           <ItemsControl.ItemTemplate>
             <DataTemplate x:DataType="svc:InAppNotification">
-              <Button Classes="cardbtn" Command="{Binding OpenCommand}" Margin="0,0,0,8">
+              <Button Classes="cardbtn" Command="{Binding OpenCommand}" AutomationProperties.Name="{Binding Title}" Margin="0,0,0,8">
                 <Border Classes="card" Padding="14,12" BoxShadow="0 6 24 0 #33000000">
                   <Grid ColumnDefinitions="*,Auto">
                     <StackPanel Spacing="3">
                       <TextBlock Text="{Binding Title}" FontWeight="SemiBold" TextWrapping="Wrap" />
                       <TextBlock Text="{Binding Body}" Classes="secondary caption" TextWrapping="Wrap" IsVisible="{Binding HasBody}" />
                     </StackPanel>
-                    <Button Grid.Column="1" Classes="btn ghost sm" Command="{Binding DismissCommand}" VerticalAlignment="Top" Padding="4" Margin="8,-4,-6,0">
+                    <Button Grid.Column="1" Classes="btn ghost sm" Command="{Binding DismissCommand}" AutomationProperties.Name="Dismiss notification" VerticalAlignment="Top" Padding="4" Margin="8,-4,-6,0">
                       <PathIcon Data="{StaticResource IconClose}" Width="10" Height="10" />
                     </Button>
                   </Grid>

@@ -7,7 +7,7 @@
     <!-- Header -->
     <Border Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource BorderSoftBrush}" BorderThickness="0,0,0,1" Padding="24,12,24,16">
       <StackPanel Spacing="12">
-        <Button Classes="btn ghost" Command="{Binding BackCommand}" HorizontalAlignment="Left" Padding="8,4" Margin="-8,0,0,0">
+        <Button Classes="btn ghost" Command="{Binding BackCommand}" AutomationProperties.Name="Back" HorizontalAlignment="Left" Padding="8,4" Margin="-8,0,0,0">
           <StackPanel Orientation="Horizontal" Spacing="8"><PathIcon Data="{StaticResource IconBack}" /><TextBlock Text="Back" /></StackPanel>
         </Button>
         <StackPanel Orientation="Horizontal" Spacing="10">
@@ -20,11 +20,11 @@
         </StackPanel>
         <TextBlock Text="{Binding Heading}" IsVisible="{Binding HasTitle}" FontSize="15" Classes="secondary" TextWrapping="Wrap" />
         <StackPanel Orientation="Horizontal" Spacing="8">
-          <Button Classes="btn" Command="{Binding CopyIdCommand}"><StackPanel Orientation="Horizontal" Spacing="8"><PathIcon Data="{StaticResource IconCopy}" /><TextBlock Text="Copy ID" /></StackPanel></Button>
-          <Button Classes="btn" Command="{Binding OpenNvdCommand}"><StackPanel Orientation="Horizontal" Spacing="8"><PathIcon Data="{StaticResource IconExternal}" /><TextBlock Text="Open in NVD" /></StackPanel></Button>
-          <Button Classes="btn" Command="{Binding WatchPrimaryVendorCommand}" IsEnabled="{Binding HasVendors}"><StackPanel Orientation="Horizontal" Spacing="8"><PathIcon Data="{StaticResource IconPlus}" /><TextBlock Text="{Binding WatchVendorText}" /></StackPanel></Button>
-          <Button Classes="btn" Command="{Binding TogglePinCommand}"><StackPanel Orientation="Horizontal" Spacing="8"><PathIcon Data="{StaticResource IconPin}" /><TextBlock Text="{Binding PinText}" /></StackPanel></Button>
-          <Button Classes="btn" Command="{Binding ToggleReadCommand}"><StackPanel Orientation="Horizontal" Spacing="8"><PathIcon Data="{StaticResource IconCheck}" /><TextBlock Text="{Binding ReadText}" /></StackPanel></Button>
+          <Button Classes="btn" Command="{Binding CopyIdCommand}" AutomationProperties.Name="Copy ID"><StackPanel Orientation="Horizontal" Spacing="8"><PathIcon Data="{StaticResource IconCopy}" /><TextBlock Text="Copy ID" /></StackPanel></Button>
+          <Button Classes="btn" Command="{Binding OpenNvdCommand}" AutomationProperties.Name="Open in NVD"><StackPanel Orientation="Horizontal" Spacing="8"><PathIcon Data="{StaticResource IconExternal}" /><TextBlock Text="Open in NVD" /></StackPanel></Button>
+          <Button Classes="btn" Command="{Binding WatchPrimaryVendorCommand}" IsEnabled="{Binding HasVendors}" AutomationProperties.Name="{Binding WatchVendorText}"><StackPanel Orientation="Horizontal" Spacing="8"><PathIcon Data="{StaticResource IconPlus}" /><TextBlock Text="{Binding WatchVendorText}" /></StackPanel></Button>
+          <Button Classes="btn" Command="{Binding TogglePinCommand}" AutomationProperties.Name="{Binding PinText}"><StackPanel Orientation="Horizontal" Spacing="8"><PathIcon Data="{StaticResource IconPin}" /><TextBlock Text="{Binding PinText}" /></StackPanel></Button>
+          <Button Classes="btn" Command="{Binding ToggleReadCommand}" AutomationProperties.Name="{Binding ReadText}"><StackPanel Orientation="Horizontal" Spacing="8"><PathIcon Data="{StaticResource IconCheck}" /><TextBlock Text="{Binding ReadText}" /></StackPanel></Button>
         </StackPanel>
       </StackPanel>
     </Border>
@@ -79,7 +79,7 @@
                   <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
                   <ItemsControl.ItemTemplate>
                     <DataTemplate x:DataType="vm:VendorChipViewModel">
-                      <Button Classes="chipbtn" Command="{Binding Command}" ToolTip.Tip="{Binding Tooltip}" Margin="0,0,6,4"><TextBlock Text="{Binding Name}" /></Button>
+                      <Button Classes="chipbtn" Command="{Binding Command}" ToolTip.Tip="{Binding Tooltip}" AutomationProperties.Name="{Binding Name}" Margin="0,0,6,4"><TextBlock Text="{Binding Name}" /></Button>
                     </DataTemplate>
                   </ItemsControl.ItemTemplate>
                 </ItemsControl>
@@ -100,7 +100,7 @@
               <ItemsControl ItemsSource="{Binding RelatedNews}">
                 <ItemsControl.ItemTemplate>
                   <DataTemplate x:DataType="vm:RelatedNewsRow">
-                    <Button Classes="btn ghost" Command="{Binding OpenCommand}" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Padding="0,6">
+                    <Button Classes="btn ghost" Command="{Binding OpenCommand}" AutomationProperties.Name="{Binding Item.Title}" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Padding="0,6">
                       <StackPanel Spacing="2">
                         <TextBlock Text="{Binding Item.Title}" TextWrapping="Wrap" FontWeight="Medium" />
                         <TextBlock Text="{Binding Relative}" Classes="muted caption" />
@@ -118,7 +118,7 @@
               <ItemsControl ItemsSource="{Binding References}">
                 <ItemsControl.ItemTemplate>
                   <DataTemplate x:DataType="vm:ReferenceLink">
-                    <Button Classes="btn link" Command="{Binding OpenCommand}" ToolTip.Tip="{Binding Url}" Padding="0,4" HorizontalAlignment="Left">
+                    <Button Classes="btn link" Command="{Binding OpenCommand}" ToolTip.Tip="{Binding Url}" AutomationProperties.Name="{Binding Display}" Padding="0,4" HorizontalAlignment="Left">
                       <StackPanel Orientation="Horizontal" Spacing="8"><PathIcon Data="{StaticResource IconExternal}" Width="12" Height="12" /><TextBlock Text="{Binding Display}" /></StackPanel>
                     </Button>
                   </DataTemplate>
@@ -137,14 +137,14 @@
             <TextBlock Text="Ask AI" Classes="h2" />
           </StackPanel>
           <StackPanel Grid.Row="1" Spacing="6">
-            <Button Classes="btn sm" Command="{Binding UseSuggestionCommand}" CommandParameter="What should I do first?" HorizontalAlignment="Left"><TextBlock Text="What should I do first?" /></Button>
-            <Button Classes="btn sm" Command="{Binding UseSuggestionCommand}" CommandParameter="Which versions are affected and what is the fix?" HorizontalAlignment="Left"><TextBlock Text="Which versions are affected?" /></Button>
+            <Button Classes="btn sm" Command="{Binding UseSuggestionCommand}" CommandParameter="What should I do first?" AutomationProperties.Name="What should I do first?" HorizontalAlignment="Left"><TextBlock Text="What should I do first?" /></Button>
+            <Button Classes="btn sm" Command="{Binding UseSuggestionCommand}" CommandParameter="Which versions are affected and what is the fix?" AutomationProperties.Name="Which versions are affected?" HorizontalAlignment="Left"><TextBlock Text="Which versions are affected?" /></Button>
           </StackPanel>
           <Grid Grid.Row="2" ColumnDefinitions="*,Auto" ColumnSpacing="8">
-            <TextBox Text="{Binding Question}" Watermark="Ask about impact or mitigation" AcceptsReturn="False" VerticalContentAlignment="Center">
+            <TextBox Text="{Binding Question}" Watermark="Ask about impact or mitigation" AutomationProperties.Name="Ask about impact or mitigation" AcceptsReturn="False" VerticalContentAlignment="Center">
               <TextBox.KeyBindings><KeyBinding Gesture="Enter" Command="{Binding AskCommand}" /></TextBox.KeyBindings>
             </TextBox>
-            <Button Grid.Column="1" Classes="btn primary" Command="{Binding AskCommand}" IsEnabled="{Binding !IsAsking}" Padding="12,0" MinHeight="32">
+            <Button Grid.Column="1" Classes="btn primary" Command="{Binding AskCommand}" IsEnabled="{Binding !IsAsking}" AutomationProperties.Name="Send question" Padding="12,0" MinHeight="32">
               <PathIcon Data="{StaticResource IconSend}" Width="14" Height="14" />
             </Button>
           </Grid>
