@@ -1,8 +1,8 @@
-bin/
-obj/
+*.gguf
 *.user
+.sync/
 .vs/
 artifacts/
+bin/
+obj/
 src/ThreatPulse.App/engine/
-*.gguf
-.sync/

@@ -38,15 +38,22 @@ public sealed partial class ModelTierViewModel : ObservableObject
     {
         ModelTier.Basic => "Fastest. Runs on almost any PC; good for short summaries.",
         ModelTier.Standard => "Balanced quality and speed for everyday use.",
-        ModelTier.High => "Noticeably better analysis; wants 16 GB RAM or a modern GPU.",
-        _ => "Best local quality; needs a high-end GPU.",
+        ModelTier.High => "Noticeably better analysis and briefings. Best with a graphics card.",
+        _ => "Best local quality. Needs a high-end graphics card.",
     };
+    /// <summary>Mirrors ModelCatalog.CanRun: Basic = RAM; Standard = RAM or GPU; High/Max = GPU memory.</summary>
     public string Requirement
     {
         get
         {
-            var ram = Format.Gb(Info.MinRamBytes) + " RAM";
-            return Info.MinVramBytes > 0 ? $"Needs {ram} and {Format.Gb(Info.MinVramBytes)} VRAM" : $"Needs {ram}";
+            var ram = Format.Gb(Info.MinRamBytes);
+            var vram = Format.Gb(Info.MinVramBytes);
+            return Info.Tier switch
+            {
+                ModelTier.Basic => $"Needs {ram} RAM",
+                ModelTier.Standard => $"Needs {ram} RAM or a graphics card with {vram}",
+                _ => $"Needs a graphics card with {vram} or more",
+            };
         }
     }
     public bool CanRun => _catalog.CanRun(Info, _hw);

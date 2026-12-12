@@ -28,6 +28,8 @@ public sealed class AppSettings
     public int EngineIdleUnloadMinutes { get; set; } = 10;
     public List<string> DisabledFeeds { get; set; } = [];
     public bool FirstRunComplete { get; set; }
+    /// <summary>Model id we last suggested upgrading to (so the suggestion is shown once per model).</summary>
+    public string? UpgradeOfferedModelId { get; set; }
 
     private static readonly JsonSerializerOptions Json = new()
     {

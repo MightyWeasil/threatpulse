@@ -129,6 +129,7 @@ public static class AppHost
         s.AddSingleton<IHardwareProbe, WindowsHardwareProbe>();
         s.AddSingleton<ModelCatalog>();
         s.AddSingleton<IModelCatalog>(sp => sp.GetRequiredService<ModelCatalog>());
+        SeedBundledModels(paths);
         s.AddSingleton<IModelStore>(sp => new ModelStore(paths.ModelsDirectory, sp.GetRequiredService<ModelCatalog>(), modelHttp,
             sp.GetRequiredService<AppSettings>(), _ => sp.GetRequiredService<SettingsService>().Save()));
         s.AddSingleton<ILocalEngine>(sp => new LlamaServerEngine(sp.GetRequiredService<AppSettings>(), sp.GetRequiredService<IModelStore>(), paths, logger: Log<LlamaServerEngine>(sp)));
@@ -157,6 +158,30 @@ public static class AppHost
         s.AddSingleton<ISyncService>(sp => sp.GetRequiredService<RealSyncService>());
     }
 
+    /// <summary>
+    /// Offline installer: a model shipped in &lt;install dir&gt;\models is copied into the user's model folder on first launch
+    /// (only if its size matches the catalog, so a truncated file is never used), so no download is needed.
+    /// </summary>
+    private static void SeedBundledModels(AppPaths paths)
+    {
+        var bundled = Path.Combine(AppContext.BaseDirectory, "models");
+        if (!Directory.Exists(bundled)) return;
+        foreach (var m in new ModelCatalog().AllIncludingHidden)
+        {
+            var src = Path.Combine(bundled, m.FileName);
+            var dst = Path.Combine(paths.ModelsDirectory, m.FileName);
+            try
+            {
+                if (File.Exists(src) && !File.Exists(dst) && new FileInfo(src).Length == m.SizeBytes)
+                {
+                    File.Copy(src, dst + ".part", overwrite: true);
+                    File.Move(dst + ".part", dst);
+                }
+            }
+            catch (IOException) { /* disk full or locked: the normal download path takes over */ }
+        }
+    }
+
     /// <summary>Runs after the UI is up: ensures a local model, starts the sync timer and the daily briefing.</summary>
     public static Task StartBackgroundAsync(IServiceProvider sp, CancellationToken ct)
     {
@@ -167,6 +192,25 @@ public static class AppHost
         // Self-heal: if no model is installed (offline first run, deleted file) and nothing is downloading, fetch the default.
         if (settings.FirstRunComplete && store.ActiveModel is null && !catalog.All.Any(store.IsInstalled) && !downloads.IsDownloading)
             downloads.Start(catalog.Default);
+
+        // Start with Windows: (re)register on every launch while enabled, so the entry follows the app if it moves.
+        var startup = sp.GetRequiredService<IStartupRegistration>();
+        if (settings.StartWithWindows && startup.IsSupported)
+        {
+            try { startup.SetEnabled(true); } catch (Exception) { /* registry blocked by policy: leave it off */ }
+        }
+
+        // Suggest a better model once when this PC can run a higher tier than the one in use.
+        var hw = sp.GetRequiredService<IHardwareProbe>().Probe(store.ModelsDirectory);
+        if (catalog.Recommended(hw) is { } best && store.ActiveModel is { } active && best.Tier > active.Tier
+            && settings.UpgradeOfferedModelId != best.Id && !store.IsInstalled(best))
+        {
+            settings.UpgradeOfferedModelId = best.Id;
+            sp.GetRequiredService<SettingsService>().Save();
+            sp.GetRequiredService<NotificationCenter>().Post($"Your PC can run {best.DisplayName}",
+                $"It writes noticeably better summaries ({best.SizeBytes / 1_000_000_000.0:0.#} GB download). Open Settings > AI model to download it.",
+                lifetime: TimeSpan.FromMinutes(10));
+        }
 
         sp.GetRequiredService<RealSyncService>(); // subscribes to engine events
         sp.GetRequiredService<SyncScheduler>().Start(); // catch-up sync now, then every RefreshMinutes
