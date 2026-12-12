@@ -36,6 +36,19 @@ Let the user point at their own setup instead of the bundled engine:
 Replace the "Medium and up" dropdown with a multi-select (checkbox flyout or toggle chips): Any, Low, Medium, High, Critical (+ maybe "None / not scored").
 - Code: `LiveFeedViewModel` (`MinSeverityIndex` → a set of severities), `FeedQuery.MinSeverity` → `IReadOnlySet<Severity>? Severities` in `Models.cs`, `CveRepository.QueryAsync` → `Severity IN (…)`. Update `tests/ThreatPulse.App.Tests` feed test.
 
+## 8. "Recommended Action" line on High and Critical entries
+Show one line on each High/Critical CVE card (and on the detail page) saying exactly what to install, e.g.
+"Recommended Action: Install update KB5071234" or "Recommended Action: Install version 16.1.1 or higher".
+Build it from structured data first, and use AI only as a labelled fallback:
+1. **CVE List V5** `containers.cna.affected[].versions[]`: an entry with `lessThan: "16.1.1"` (status affected) → "Install version 16.1.1 or higher". Already downloaded in `CveJson5.Parse`; currently only vendor/product is kept.
+2. **NVD** `configurations` CPE matches with `versionEndExcluding` → same wording (`NvdClient.ParsePage`).
+3. **Microsoft** CVEs: KB numbers from the MSRC CVRF API (`https://api.msrc.microsoft.com/cvrf/v3.0/updates`, then the monthly document; `Remediations` with `Type=VendorFix` give KB articles and fixed builds per product). Show the KB for the user's own Windows version first if the app knows it.
+4. **CISA KEV** `requiredAction` (often generic "Apply mitigations per vendor instructions") as a secondary line.
+5. **Fallback:** the local model reads the description and reference titles and fills a `fixed_version` / `kb` field in the existing JSON schema. Show it with a small "AI-extracted, verify" marker and the vendor advisory link.
+- Store as new columns `RecommendedAction` + `RecommendedActionSource` (cna, nvd, msrc, kev, ai) in `cves` (schema migration in `SqliteDatabase`); add to `CveRecord` in `Models.cs`.
+- UI: `LiveFeedView.axaml` CVE card shows the line when Severity >= High (bold label, wraps to one line, tooltip shows the source); `CveDetailView.axaml` shows all affected products with their fixed versions.
+- Tests: parsing of `lessThan` / `versionEndExcluding` / MSRC remediation fixtures.
+
 ## Also noted during testing
 - Medium/Low CVEs show "Summary pending" forever (only exploited + High/Critical get automatic summaries). Make the label clearer ("Original description") and add a "Summarise now" button on the CVE detail page.
 - Not yet tested on Windows: tray right-click menu (Pause alerts, Refresh now), the daily briefing (07:00), "Ask AI" panel.
