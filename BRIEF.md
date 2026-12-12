@@ -86,3 +86,12 @@ Agreed new class names:
 - `UpdateService` wraps Velopack (`GithubSource(UpdateRepoUrl, null, false)`); disabled when no repo URL or `IsInstalled` is false; `IUpdateEngine` seam is faked in tests.
 - Exploited columns: widths are bound from `ExploitedColumns` (shared by header and rows), saved in `AppSettings.ExploitedColumnWidths`.
 - Screenshots: `artifacts/screens/*.png` (feed with the severity flyout, exploited, detail with Fix, original description, settings sections, first run), light and dark.
+
+## Round 3 (Dec 2026)
+New contracts (in code): `FeedQuery.Sort` + `FeedSort` enum (Models.cs); `AppSettings.CustomFeeds` (`CustomFeed{Name,Url}`), `PlayAlertSound`,
+`FeedSort`, `Email` (`EmailSettings`: Enabled, Host, Port, Security StartTls|SslOnConnect|None, Username, From, To (comma list), Kinds, RespectQuietHours);
+`SecretNames.SmtpPassword`; `Alerts/AlertKindName`.
+Settings UI is split into one UserControl per section under `src/ThreatPulse.App/Views/Settings/` with a section navigator; the
+SettingsViewModel stays one class but new logic goes into partial-class files `ViewModels/SettingsViewModel.<Area>.cs`.
+Agreed classes: `EmailNotifier` (Core/Alerts, MailKit; `SendAsync(Alert)`, `SendTestAsync()`), `FeedValidator` (Core/Feeds:
+`ValidateAsync(url)` → name + item count or error), `AlertSound` (App/Services, Windows PlaySound), `ClaudeCodeInstaller` (App/Services).

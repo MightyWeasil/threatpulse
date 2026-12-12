@@ -110,4 +110,20 @@ public sealed record FeedQuery(
     int Limit = 200,
     int Offset = 0,
     /// <summary>When set, only these severities are returned (any combination); overrides MinSeverity.</summary>
-    IReadOnlySet<Severity>? Severities = null);
+    IReadOnlySet<Severity>? Severities = null,
+    FeedSort Sort = FeedSort.Newest);
+
+/// <summary>Live feed ordering.</summary>
+public enum FeedSort
+{
+    /// <summary>Newest published first (default).</summary>
+    Newest,
+    /// <summary>Oldest published first.</summary>
+    Oldest,
+    /// <summary>Most severe first (KEV first, then CVSS score), newest within a tie.</summary>
+    Severity,
+    /// <summary>Highest EPSS first.</summary>
+    Epss,
+    /// <summary>Most recently modified (re-scored, newly exploited, updated) first.</summary>
+    RecentlyUpdated,
+}

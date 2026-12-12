@@ -47,6 +47,13 @@ public sealed class AppSettings
     public bool AutoCheckUpdates { get; set; } = true;
     public List<string> DisabledFeeds { get; set; } = [];
     public bool FirstRunComplete { get; set; }
+    /// <summary>User-added RSS/Atom feeds (in addition to DefaultFeeds.News). Disabling uses DisabledFeeds by name.</summary>
+    public List<CustomFeed> CustomFeeds { get; set; } = [];
+    /// <summary>Play a sound when an alert notification appears.</summary>
+    public bool PlayAlertSound { get; set; } = true;
+    /// <summary>Live feed sort order (remembered).</summary>
+    public Models.FeedSort FeedSort { get; set; } = Models.FeedSort.Newest;
+    public EmailSettings Email { get; set; } = new();
     /// <summary>Model id we last suggested upgrading to (so the suggestion is shown once per model).</summary>
     public string? UpgradeOfferedModelId { get; set; }
 
@@ -88,4 +95,30 @@ public static class SecretNames
     public const string NvdApiKey = "ThreatPulse/NvdApiKey";
     public const string ExternalLocalApiKey = "ThreatPulse/ExternalLocalApiKey";
     public static string ProviderKey(Ai.AiProviderKind kind) => $"ThreatPulse/ApiKey/{kind}";
+    public const string SmtpPassword = "ThreatPulse/SmtpPassword";
+}
+
+
+public sealed class CustomFeed
+{
+    public string Name { get; set; } = "";
+    public string Url { get; set; } = "";
+}
+
+/// <summary>SMTP email notifications. The SMTP password is in ISecretStore (SecretNames.SmtpPassword), never here.</summary>
+public sealed class EmailSettings
+{
+    public bool Enabled { get; set; }
+    public string Host { get; set; } = "";
+    public int Port { get; set; } = 587;
+    /// <summary>"StartTls" (587), "SslOnConnect" (465) or "None".</summary>
+    public string Security { get; set; } = "StartTls";
+    public string Username { get; set; } = "";
+    public string From { get; set; } = "";
+    /// <summary>Comma-separated recipients.</summary>
+    public string To { get; set; } = "";
+    /// <summary>Which alert kinds are emailed (default: exploited + critical on watchlist, daily briefing).</summary>
+    public List<Alerts.AlertKindName> Kinds { get; set; } = [Alerts.AlertKindName.ExploitedWatchlist, Alerts.AlertKindName.CriticalWatchlist, Alerts.AlertKindName.DailyBriefing];
+    /// <summary>Respect quiet hours for email too (default off: email is not intrusive).</summary>
+    public bool RespectQuietHours { get; set; }
 }
