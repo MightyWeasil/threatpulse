@@ -1,0 +1,34 @@
+using ThreatPulse.Core.Models;
+
+namespace ThreatPulse.Core.Ai;
+
+public enum AiJob { CveSummary, NewsSummary, Briefing, Ask }
+
+public enum AiProviderKind { Local, ClaudeApi, ClaudeCode }
+
+public sealed record CveSummaryResult(string Summary, string Model);
+
+public sealed record NewsSummaryResult(string Summary, IReadOnlyList<string> Tags, IReadOnlyList<string> CveIds, IReadOnlyList<string> Vendors, string Model);
+
+/// <summary>
+/// One AI backend. Untrusted feed text must be wrapped in clearly delimited data tags,
+/// the model is given no tools, and output is treated as plain text.
+/// </summary>
+public interface ISummarizer
+{
+    AiProviderKind Kind { get; }
+    string DisplayName { get; }
+    /// <summary>True if the backend is configured and reachable right now.</summary>
+    Task<bool> IsAvailableAsync(CancellationToken ct = default);
+    Task<CveSummaryResult> SummarizeCveAsync(CveRecord cve, CancellationToken ct = default);
+    Task<NewsSummaryResult> SummarizeNewsAsync(NewsItem item, CancellationToken ct = default);
+    Task<string> WriteBriefingAsync(IReadOnlyList<CveRecord> cves, IReadOnlyList<NewsItem> news, DateOnly date, CancellationToken ct = default);
+    Task<string> AskAsync(CveRecord cve, IReadOnlyList<NewsItem> related, string question, CancellationToken ct = default);
+}
+
+/// <summary>Picks a backend per job from settings, falling back to Local when the preferred one fails.</summary>
+public interface ISummarizerRouter
+{
+    ISummarizer For(AiJob job);
+    Task<T> RunAsync<T>(AiJob job, Func<ISummarizer, Task<T>> work, CancellationToken ct = default);
+}

@@ -1,0 +1,65 @@
+namespace ThreatPulse.Core.LocalAi;
+
+public sealed record GpuInfo(string Name, long DedicatedVramBytes);
+
+public sealed record HardwareInfo(long TotalRamBytes, IReadOnlyList<GpuInfo> Gpus, long FreeDiskBytes)
+{
+    public long BestVramBytes => Gpus.Count == 0 ? 0 : Gpus.Max(g => g.DedicatedVramBytes);
+}
+
+public interface IHardwareProbe
+{
+    HardwareInfo Probe(string modelsDirectory);
+}
+
+public enum ModelTier { Basic = 1, Standard = 2, High = 3, Max = 4 }
+
+/// <summary>A downloadable GGUF model. Sha256 is pinned in the app.</summary>
+public sealed record ModelInfo(
+    ModelTier Tier,
+    string Id,               // e.g. "qwen3.5-2b-q4_k_m"
+    string DisplayName,      // e.g. "Qwen3.5 2B"
+    string FileName,
+    string DownloadUrl,
+    long SizeBytes,
+    string Sha256,
+    long MinRamBytes,
+    long MinVramBytes);      // 0 = CPU is fine
+
+public interface IModelCatalog
+{
+    IReadOnlyList<ModelInfo> All { get; }
+    ModelInfo Default { get; }
+    /// <summary>Highest tier this hardware can run (null if below the Basic requirement).</summary>
+    ModelInfo? Recommended(HardwareInfo hw);
+    bool CanRun(ModelInfo model, HardwareInfo hw);
+}
+
+public sealed record DownloadProgress(long BytesReceived, long TotalBytes, double BytesPerSecond);
+
+public interface IModelStore
+{
+    string ModelsDirectory { get; }
+    bool IsInstalled(ModelInfo model);
+    string PathFor(ModelInfo model);
+    /// <summary>Resumable download to a .part file, SHA-256 verified, then atomically renamed.</summary>
+    Task DownloadAsync(ModelInfo model, IProgress<DownloadProgress>? progress, CancellationToken ct = default);
+    void Delete(ModelInfo model);
+    ModelInfo? ActiveModel { get; }
+    void SetActive(ModelInfo model);
+}
+
+public enum EngineState { Stopped, Starting, Ready, Failed }
+
+/// <summary>Runs the bundled llama-server.exe on 127.0.0.1 and exposes its OpenAI-compatible base URL.</summary>
+public interface ILocalEngine : IAsyncDisposable
+{
+    EngineState State { get; }
+    Uri? BaseUrl { get; }
+    ModelInfo? LoadedModel { get; }
+    event EventHandler<EngineState>? StateChanged;
+    Task StartAsync(ModelInfo model, CancellationToken ct = default);
+    Task StopAsync();
+    /// <summary>Start lazily if stopped (idle-unloaded). Throws if no model is installed.</summary>
+    Task EnsureRunningAsync(CancellationToken ct = default);
+}

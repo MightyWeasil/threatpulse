@@ -1,0 +1,9 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/ThreatPulse.Core/ThreatPulse.Core.csproj" />
+    <Project Path="src/ThreatPulse.App/ThreatPulse.App.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/ThreatPulse.Core.Tests/ThreatPulse.Core.Tests.csproj" />
+  </Folder>
+</Solution>
