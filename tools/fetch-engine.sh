@@ -44,6 +44,24 @@ echo "llama.cpp release: $TAG"
 TMP="$(mktemp -d)"; trap 'rm -rf "$TMP"' EXIT
 mkdir -p "$OUT"
 
+# Extract matching files from a zip, flattened into a folder (like `unzip -j`). Uses unzip when present,
+# otherwise Python (GitHub's Windows runners have Git Bash without unzip).
+extract_flat() {
+  local zip="$1" dest="$2"; shift 2
+  if [ -z "${NO_UNZIP:-}" ] && command -v unzip >/dev/null 2>&1; then unzip -q -o -j "$zip" "$@" -d "$dest"; return; fi
+  local py; py="$(command -v python3 || command -v python)"
+  "$py" - "$zip" "$dest" "$@" <<'PY'
+import fnmatch, os, sys, zipfile
+zf, dest, pats = sys.argv[1], sys.argv[2], sys.argv[3:]
+with zipfile.ZipFile(zf) as z:
+    for info in z.infolist():
+        name = os.path.basename(info.filename)
+        if name and any(fnmatch.fnmatch(name, p) for p in pats):
+            with z.open(info) as src, open(os.path.join(dest, name), "wb") as out:
+                out.write(src.read())
+PY
+}
+
 if [ "$MODE" = linux ]; then
   curl -fL --retry 3 -o "$TMP/a.tgz" "$(url "$TAG" ubuntu-x64.tar.gz)"
   rm -rf "$OUT"; mkdir -p "$OUT"
@@ -54,9 +72,9 @@ else
   find "$OUT" -mindepth 1 -delete 2>/dev/null || true
   # Server + runtime only (skip cli/bench/quantize tools).
   PATTERNS=('llama-server*' 'llama.dll' 'llama-common.dll' 'mtmd.dll' 'ggml*.dll' 'libomp.dll' 'LICENSE*')
-  unzip -q -o -j "$TMP/cpu.zip" "${PATTERNS[@]}" -d "$OUT"
+  extract_flat "$TMP/cpu.zip" "$OUT" "${PATTERNS[@]}"
   rm -f "$OUT"/ggml-rpc-server.exe
-  unzip -q -o -j "$TMP/vk.zip" 'ggml-vulkan.dll' -d "$OUT"
+  extract_flat "$TMP/vk.zip" "$OUT" 'ggml-vulkan.dll' 
 fi
 echo "$TAG" > "$OUT/VERSION.txt"
 echo "Installed to $OUT"; ls "$OUT" | head -40
