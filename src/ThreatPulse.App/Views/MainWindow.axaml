@@ -60,7 +60,7 @@
         <DockPanel Margin="12,16,12,12" LastChildFill="True">
           <StackPanel DockPanel.Dock="Bottom" Spacing="2" Margin="8,0">
             <TextBlock Text="{Binding PausedText}" Classes="caption muted" IsVisible="{Binding PausedText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
-            <TextBlock Text="v0.1.0" Classes="caption muted" />
+            <TextBlock Text="{Binding VersionText}" Classes="caption muted" />
           </StackPanel>
           <ListBox Name="NavList" Classes="nav" ItemsSource="{Binding NavItems}" SelectedItem="{Binding SelectedNav}">
             <ListBox.ItemTemplate>

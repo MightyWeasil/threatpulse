@@ -83,7 +83,7 @@ public class ScreenshotTests
         switch (page)
         {
             case "feed":
-                await WaitAsync(() => vm.Feed.Items.Count > 0);
+                await WaitAsync(() => vm.Feed.CvePane.Items.Count > 0 && vm.Feed.NewsPane.Items.Count > 0);
                 break;
             case "exploited":
                 vm.NavigateTo(NavPage.Exploited);
@@ -129,19 +129,23 @@ public class ScreenshotTests
         await using var sp = AppHost.Build(paths, new AppSettings { FirstRunComplete = true }, new AppHostOptions { EnableOsToasts = false, UseDesignData = true });
         var feed = sp.GetRequiredService<LiveFeedViewModel>();
         await feed.ActivateAsync();
-        Assert.Contains(feed.Items, i => i.IsCve);
-        Assert.Contains(feed.Items, i => !i.IsCve);
-        var times = feed.Items.Select(i => i.When).ToList();
+        Assert.All(feed.CvePane.Items, i => Assert.True(i.IsCve)); Assert.NotEmpty(feed.CvePane.Items);
+        Assert.All(feed.NewsPane.Items, i => Assert.False(i.IsCve)); Assert.NotEmpty(feed.NewsPane.Items);
+        var times = feed.CvePane.Items.Select(i => i.When).ToList();
         Assert.Equal(times.OrderByDescending(t => t), times);
+        Assert.True(feed.IsSplit && feed.ShowCves && feed.ShowNews);
 
+        // Exploited filter narrows CVEs only; news pane is untouched.
+        var newsBefore = feed.NewsPane.Items.Count;
         feed.ExploitedOnly = true;
-        await WaitAsync(() => feed.Items.All(i => i is CveItemViewModel { InKev: true }) && feed.Items.Count > 0);
-        Assert.All(feed.Items, i => Assert.True(i is CveItemViewModel { InKev: true }));
+        await WaitAsync(() => feed.CvePane.Items.Count > 0 && feed.CvePane.Items.All(i => i is CveItemViewModel { InKev: true }));
+        Assert.Equal(newsBefore, feed.NewsPane.Items.Count);
 
+        // News only: CVE pane hidden, CVE filters disabled.
         feed.ExploitedOnly = false;
         feed.TypeIndex = 2;
-        await WaitAsync(() => feed.Items.Count > 0 && feed.Items.All(i => !i.IsCve));
-        Assert.All(feed.Items, i => Assert.False(i.IsCve));
+        Assert.False(feed.ShowCves); Assert.True(feed.ShowNews); Assert.False(feed.CveFiltersEnabled);
+        await WaitAsync(() => feed.NewsPane.Items.Count > 0);
     }
 
     [AvaloniaFact]

@@ -80,6 +80,9 @@ public sealed partial class MainWindowViewModel : ViewModelBase
     public string SyncText => IsSyncing ? (_sync.ProgressText ?? "Syncing…")
         : _sync.LastError is not null ? "Last sync failed"
         : _sync.LastSync is { } t ? $"Synced {Format.Relative(t)}" : "Not synced yet";
+    public string VersionText { get; } = "v" + (System.Reflection.Assembly.GetEntryAssembly()?
+        .GetCustomAttributes(typeof(System.Reflection.AssemblyInformationalVersionAttribute), false)
+        .OfType<System.Reflection.AssemblyInformationalVersionAttribute>().FirstOrDefault()?.InformationalVersion.Split('+')[0] ?? "?");
     public string RefreshLabel => IsSyncing ? "Syncing" : "Refresh";
     public bool IsDetail => Current is CveDetailViewModel;
     public string PausedText => _controller.AlertsPaused ? "Alerts paused" : "";
