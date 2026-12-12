@@ -48,6 +48,6 @@ public static class DefaultFeeds
         new("The Record", "https://therecord.media/feed"),
         new("Krebs on Security", "https://krebsonsecurity.com/feed/"),
         new("CISA Advisories", "https://www.cisa.gov/cybersecurity-advisories/all.xml"),
-        new("Microsoft MSRC", "https://msrc.microsoft.com/blog/feed"),
+        new("Microsoft Threat Intelligence", "https://www.microsoft.com/en-us/security/blog/topic/threat-intelligence/feed/"),
     ];
 }

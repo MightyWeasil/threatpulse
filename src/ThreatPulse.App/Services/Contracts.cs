@@ -6,6 +6,8 @@ namespace ThreatPulse.App.Services;
 public interface INotifier
 {
     void Show(Alert alert);
+    /// <summary>Always sends an OS notification (ignores pause and window focus). For Settings → Send test.</summary>
+    void ShowTest(Alert alert) => Show(alert);
 }
 
 /// <summary>Window/OS integration the view models need (browser, clipboard, window visibility).</summary>

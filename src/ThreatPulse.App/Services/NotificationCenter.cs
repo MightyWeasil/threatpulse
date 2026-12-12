@@ -70,4 +70,11 @@ public sealed class CompositeNotifier : INotifier
             try { _os.Show(alert); } catch (Exception) { /* toast failures must never crash the app */ }
         }
     }
+
+    public void ShowTest(Alert alert)
+    {
+        _center.Post(alert);
+        if (_os is null) return;
+        try { _os.Show(alert); } catch (Exception) { }
+    }
 }

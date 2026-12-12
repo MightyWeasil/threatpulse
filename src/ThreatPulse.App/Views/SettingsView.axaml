@@ -186,6 +186,11 @@
             <TextBlock Text="Daily briefing time" Classes="label" />
             <TimePicker Grid.Column="1" SelectedTime="{Binding BriefingTime}" ClockIdentifier="24HourClock" MinuteIncrement="5" />
           </Grid>
+          <Grid ColumnDefinitions="200,Auto,*" ColumnSpacing="12" Classes="row">
+            <TextBlock Text="Test" Classes="label" />
+            <Button Grid.Column="1" Classes="btn" Command="{Binding SendTestNotificationCommand}" Content="Send test notification" />
+            <TextBlock Grid.Column="2" Text="{Binding TestNotificationText}" Classes="muted caption" TextWrapping="Wrap" VerticalAlignment="Center" />
+          </Grid>
         </StackPanel>
       </Border>
 

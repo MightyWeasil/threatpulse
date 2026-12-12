@@ -127,9 +127,23 @@ public sealed partial class SettingsViewModel : ViewModelBase
     private readonly NotificationCenter _center;
     private bool _loading = true;
 
-    public SettingsViewModel(SettingsService settings, ISecretStore secrets, IModelCatalog catalog, IHardwareProbe probe,
-        ISummarizerRouter router, ModelDownloadService dl, IWatchlistRepository watch, IStartupRegistration startup, NotificationCenter center)
+    private readonly INotifier _notifier;
+    [ObservableProperty] private string _testNotificationText = "";
+
+    [RelayCommand]
+    private void SendTestNotification()
     {
+        _notifier.ShowTest(new Alert(AlertKind.BigNews, "ThreatPulse test notification",
+            "Notifications are working. Alerts for your watchlist will look like this."));
+        TestNotificationText = OperatingSystem.IsWindows()
+            ? "Sent. If no Windows notification appeared, check Settings > System > Notifications and Focus assist."
+            : "Sent to the in-app notification area.";
+    }
+
+    public SettingsViewModel(SettingsService settings, ISecretStore secrets, IModelCatalog catalog, IHardwareProbe probe,
+        ISummarizerRouter router, ModelDownloadService dl, IWatchlistRepository watch, IStartupRegistration startup, NotificationCenter center, INotifier notifier)
+    {
+        _notifier = notifier;
         _settings = settings; _secrets = secrets; _catalog = catalog; _probe = probe; _router = router;
         _dl = dl; _watch = watch; _startup = startup; _center = center;
 
