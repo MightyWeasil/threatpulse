@@ -106,9 +106,13 @@ public sealed class CompositeNotifier : INotifier
     private readonly INotifier? _os;
     private readonly Func<bool> _isGaming;
     private readonly List<Alert> _held = [];
+    private readonly AlertInbox? _inbox;
+    private readonly AlertSound? _sound;
 
-    public CompositeNotifier(NotificationCenter center, AppController controller, IShell shell, INotifier? os, Func<bool>? isGaming = null)
+    public CompositeNotifier(NotificationCenter center, AppController controller, IShell shell, INotifier? os, Func<bool>? isGaming = null,
+        AlertInbox? inbox = null, AlertSound? sound = null)
     {
+        _inbox = inbox; _sound = sound;
         _center = center; _controller = controller; _shell = shell; _os = os; _isGaming = isGaming ?? (() => false);
         _controller.GamingChanged += gaming => { if (!gaming) FlushIfIdle(); };
     }
@@ -118,8 +122,10 @@ public sealed class CompositeNotifier : INotifier
 
     public void Show(Alert alert)
     {
+        _inbox?.Add(alert); // the bell keeps a record even while alerts are paused (no toast, no sound)
         if (_controller.AlertsPaused) return;
         _center.Post(alert);
+        PlaySound();
         if (_os is null || _shell.IsMainWindowActive) return;
         if (_isGaming()) { lock (_held) _held.Add(alert); return; }
         FlushIfIdle();
@@ -137,6 +143,20 @@ public sealed class CompositeNotifier : INotifier
         var cve = batch.Select(a => a.CveId).Distinct().Count() == 1 ? batch[0].CveId : null;
         Send(new Alert(AlertKind.BigNews, $"{batch.Count} alerts while you were busy",
             string.Join("; ", batch.Take(3).Select(a => a.Title)) + (batch.Count > 3 ? "…" : ""), cve));
+    }
+
+    /// <summary>Shows a plain information toast: no bell entry and no sound (e.g. "still running in the tray").</summary>
+    public void ShowInfo(Alert alert)
+    {
+        if (_controller.AlertsPaused) return;
+        _center.Post(alert);
+        if (_os is null || _shell.IsMainWindowActive || _isGaming()) return;
+        Send(alert);
+    }
+
+    private void PlaySound()
+    {
+        try { _sound?.PlayForAlert(); } catch (Exception) { /* a missing sound device must never break alerts */ }
     }
 
     private void Send(Alert alert)

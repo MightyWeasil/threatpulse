@@ -119,8 +119,11 @@ public partial class App : Application
         var marker = Path.Combine(paths.Root, ".tray-notice-shown");
         if (File.Exists(marker)) return;
         try { File.WriteAllText(marker, DateTime.UtcNow.ToString("O")); } catch (IOException) { }
-        sp.GetRequiredService<INotifier>().Show(new Alert(AlertKind.DailyBriefing,
+        var notice = new Alert(AlertKind.DailyBriefing,
             "ThreatPulse is still running",
-            "It lives in the system tray and keeps watching for new threats. Use the tray icon to open or quit."));
+            "It lives in the system tray and keeps watching for new threats. Use the tray icon to open or quit.");
+        var notifier = sp.GetRequiredService<INotifier>();
+        if (notifier is CompositeNotifier composite) composite.ShowInfo(notice); // no bell entry, no sound
+        else notifier.Show(notice);
     }
 }

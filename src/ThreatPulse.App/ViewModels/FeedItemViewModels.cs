@@ -27,6 +27,8 @@ public sealed partial class CveItemViewModel : FeedItemViewModel
     public CveRecord Cve { get; }
     public override bool IsCve => true;
     [ObservableProperty] private bool _isUnread;
+    /// <summary>An alert for this CVE is unread: the card gets a coloured left marker until the CVE is opened.</summary>
+    [ObservableProperty] private bool _hasAlertMarker;
 
     public string CveId => Cve.CveId;
     public string SeverityText => Format.SeverityLabel(Cve);

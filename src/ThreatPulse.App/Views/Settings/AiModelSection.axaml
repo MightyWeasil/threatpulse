@@ -1,0 +1,145 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:ThreatPulse.App.ViewModels"
+             x:Class="ThreatPulse.App.Views.Settings.AiModelSection"
+             x:DataType="vm:SettingsViewModel">
+  <UserControl.Styles>
+    <Style Selector="TextBlock.label"><Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}" /><Setter Property="VerticalAlignment" Value="Center" /></Style>
+    <Style Selector="Border.card > StackPanel > Grid.row"><Setter Property="MinHeight" Value="36" /></Style>
+  </UserControl.Styles>
+  <ScrollViewer HorizontalScrollBarVisibility="Disabled">
+    <StackPanel Margin="24,20,24,32" MaxWidth="900" HorizontalAlignment="Stretch" Spacing="16">
+      <Border Classes="card">
+        <StackPanel Spacing="12">
+          <StackPanel Spacing="2">
+            <TextBlock Text="AI model" Classes="h2" ToolTip.Tip="{DynamicResource Glossary.LocalAi}" />
+            <TextBlock Text="Summaries run on a model on this PC. Nothing is sent anywhere unless you connect a cloud AI below." Classes="muted" TextWrapping="Wrap" />
+          </StackPanel>
+          <Border Classes="chip" Padding="10,6" CornerRadius="8" HorizontalAlignment="Left">
+            <StackPanel Orientation="Horizontal" Spacing="8">
+              <TextBlock Text="Detected hardware" Classes="muted" FontSize="12" />
+              <TextBlock Text="{Binding HardwareText}" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}" />
+            </StackPanel>
+          </Border>
+          <TextBlock Text="{Binding DownloadError}" IsVisible="{Binding HasDownloadError}" Foreground="#B91C1C" TextWrapping="Wrap" />
+          <ItemsControl ItemsSource="{Binding Models}">
+            <ItemsControl.ItemTemplate>
+              <DataTemplate x:DataType="vm:ModelTierViewModel">
+                <Border Background="{DynamicResource SurfaceAltBrush}" CornerRadius="8" Padding="14,12" Margin="0,0,0,8">
+                  <Grid ColumnDefinitions="*,Auto" ColumnSpacing="16">
+                    <StackPanel Spacing="4">
+                      <StackPanel Orientation="Horizontal" Spacing="8">
+                        <TextBlock Text="{Binding Name}" FontWeight="SemiBold" FontSize="14" VerticalAlignment="Center" ToolTip.Tip="{Binding TierTip}" />
+                        <Border Classes="pill" Background="{DynamicResource AccentBrush}" IsVisible="{Binding IsRecommended}" VerticalAlignment="Center" ToolTip.Tip="{DynamicResource Glossary.ModelRecommended}">
+                          <TextBlock Text="Recommended for this PC" Foreground="{DynamicResource AccentFgBrush}" />
+                        </Border>
+                        <Border Classes="chip" Background="{DynamicResource AccentSoftBrush}" BorderBrush="{DynamicResource AccentTextBrush}" BorderThickness="1" IsVisible="{Binding IsActive}" VerticalAlignment="Center">
+                          <TextBlock Text="In use" Foreground="{DynamicResource AccentTextBrush}" FontWeight="SemiBold" />
+                        </Border>
+                        <Border Classes="chip" Background="{DynamicResource SurfaceBrush}" IsVisible="{Binding IsInstalled}" VerticalAlignment="Center">
+                          <TextBlock Text="Installed" />
+                        </Border>
+                      </StackPanel>
+                      <TextBlock Text="{Binding Description}" Classes="secondary" TextWrapping="Wrap" />
+                      <StackPanel Orientation="Horizontal" Spacing="12">
+                        <TextBlock Text="{Binding SizeText, StringFormat='Download size {0}'}" Classes="muted caption" />
+                        <TextBlock Text="{Binding Requirement}" Classes="muted caption" />
+                      </StackPanel>
+                      <StackPanel Spacing="4" IsVisible="{Binding IsDownloading}" Margin="0,6,0,0">
+                        <ProgressBar Classes="slim" Minimum="0" Maximum="100" Value="{Binding Percent}" />
+                        <TextBlock Text="{Binding ProgressText}" Classes="muted caption" />
+                      </StackPanel>
+                    </StackPanel>
+                    <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                      <Button Classes="btn primary" Command="{Binding DownloadCommand}" IsVisible="{Binding CanDownload}" IsEnabled="{Binding DownloadEnabled}" AutomationProperties.Name="Download">
+                        <StackPanel Orientation="Horizontal" Spacing="8"><PathIcon Data="{StaticResource IconDownload}" /><TextBlock Text="Download" /></StackPanel>
+                      </Button>
+                      <Button Classes="btn" Command="{Binding CancelCommand}" IsVisible="{Binding IsDownloading}" AutomationProperties.Name="Cancel"><TextBlock Text="Cancel" /></Button>
+                      <Button Classes="btn primary" Command="{Binding UseCommand}" IsVisible="{Binding CanUse}" AutomationProperties.Name="Use"><TextBlock Text="Use" /></Button>
+                      <Button Classes="btn" Command="{Binding DeleteCommand}" IsVisible="{Binding IsInstalled}" ToolTip.Tip="Delete model file" AutomationProperties.Name="Delete model file">
+                        <PathIcon Data="{StaticResource IconTrash}" />
+                      </Button>
+                    </StackPanel>
+                  </Grid>
+                </Border>
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+
+          <!-- Use my own -->
+          <Border Background="{DynamicResource SurfaceAltBrush}" CornerRadius="8" Padding="14,12" Margin="0,0,0,0">
+            <StackPanel Spacing="10">
+              <StackPanel Orientation="Horizontal" Spacing="8">
+                <TextBlock Text="Use my own" FontWeight="SemiBold" FontSize="14" VerticalAlignment="Center" ToolTip.Tip="{DynamicResource Glossary.OwnModel}" />
+                <Border Classes="chip" Background="{DynamicResource AccentSoftBrush}" BorderBrush="{DynamicResource AccentTextBrush}" BorderThickness="1" IsVisible="{Binding OwnInUse}" VerticalAlignment="Center">
+                  <TextBlock Text="{Binding OwnInUseText}" Foreground="{DynamicResource AccentTextBrush}" FontWeight="SemiBold" />
+                </Border>
+              </StackPanel>
+              <TextBlock Text="Already run Ollama, llama.cpp or LM Studio? Use that instead of the built-in model." Classes="secondary" TextWrapping="Wrap" />
+              <ListBox Classes="seg" ItemsSource="{Binding OwnModes}" SelectedIndex="{Binding OwnModeIndex}" HorizontalAlignment="Left" AutomationProperties.Name="Kind of local AI" />
+
+              <StackPanel Spacing="8" IsVisible="{Binding IsOllamaMode}">
+                <Grid ColumnDefinitions="140,*,Auto" ColumnSpacing="8" Classes="row">
+                  <TextBlock Text="Ollama address" Classes="label" ToolTip.Tip="{DynamicResource Glossary.Ollama}" />
+                  <TextBox Grid.Column="1" Text="{Binding OllamaUrl}" Watermark="http://127.0.0.1:11434" AutomationProperties.Name="Ollama address" />
+                  <Button Grid.Column="2" Classes="btn" Command="{Binding DetectOllamaCommand}" IsEnabled="{Binding !IsDetecting}" Content="Detect" AutomationProperties.Name="Detect Ollama" ToolTip.Tip="Ask Ollama which models you have installed." />
+                </Grid>
+                <Grid ColumnDefinitions="140,*" ColumnSpacing="8" Classes="row">
+                  <TextBlock Text="Model" Classes="label" />
+                  <ComboBox Grid.Column="1" ItemsSource="{Binding OllamaModels}" SelectedItem="{Binding SelectedOllamaModel}" PlaceholderText="Press Detect to list your models" HorizontalAlignment="Stretch" AutomationProperties.Name="Ollama model" />
+                </Grid>
+                <TextBlock Text="{Binding OllamaStatus}" Classes="muted caption" TextWrapping="Wrap" Margin="148,0,0,0" IsVisible="{Binding OllamaStatus, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+              </StackPanel>
+
+              <StackPanel Spacing="8" IsVisible="{Binding IsOwnLlamaMode}">
+                <Grid ColumnDefinitions="140,*,Auto" ColumnSpacing="8" Classes="row">
+                  <TextBlock Text="llama-server" Classes="label" ToolTip.Tip="{DynamicResource Glossary.OwnLlama}" />
+                  <TextBox Grid.Column="1" Text="{Binding OwnLlamaServerPath}" Watermark="Path to llama-server.exe" AutomationProperties.Name="llama-server path" />
+                  <Button Grid.Column="2" Classes="btn" Command="{Binding BrowseLlamaServerCommand}" Content="Browse…" AutomationProperties.Name="Browse for llama-server" />
+                </Grid>
+                <Grid ColumnDefinitions="140,*,Auto" ColumnSpacing="8" Classes="row">
+                  <TextBlock Text="Model file (.gguf)" Classes="label" />
+                  <TextBox Grid.Column="1" Text="{Binding OwnModelPath}" Watermark="Path to a .gguf model" AutomationProperties.Name="Model file path" />
+                  <Button Grid.Column="2" Classes="btn" Command="{Binding BrowseModelCommand}" Content="Browse…" AutomationProperties.Name="Browse for model file" />
+                </Grid>
+              </StackPanel>
+
+              <StackPanel Spacing="8" IsVisible="{Binding IsExternalMode}">
+                <Grid ColumnDefinitions="140,*" ColumnSpacing="8" Classes="row">
+                  <TextBlock Text="Server address" Classes="label" ToolTip.Tip="{DynamicResource Glossary.ExternalServer}" />
+                  <TextBox Grid.Column="1" Text="{Binding ExternalUrl}" Watermark="http://127.0.0.1:1234/v1" AutomationProperties.Name="Server address" />
+                </Grid>
+                <Grid ColumnDefinitions="140,*" ColumnSpacing="8" Classes="row">
+                  <TextBlock Text="Model name" Classes="label" ToolTip.Tip="{DynamicResource Glossary.ModelName}" />
+                  <TextBox Grid.Column="1" Text="{Binding ExternalModel}" Watermark="e.g. qwen2.5-7b-instruct" AutomationProperties.Name="Model name" />
+                </Grid>
+                <Grid ColumnDefinitions="140,*" ColumnSpacing="8" Classes="row">
+                  <TextBlock Text="API key (optional)" Classes="label" ToolTip.Tip="{DynamicResource Glossary.ApiKey}" />
+                  <TextBox Grid.Column="1" Text="{Binding ExternalApiKey}" PasswordChar="•" Watermark="Only if the server needs one" AutomationProperties.Name="Server API key" />
+                </Grid>
+              </StackPanel>
+
+              <StackPanel Orientation="Horizontal" Spacing="12">
+                <Button Classes="btn primary" Command="{Binding UseOwnCommand}" AutomationProperties.Name="Use this"><TextBlock Text="Use this" /></Button>
+                <TextBlock Text="{Binding OwnStatus}" Classes="secondary" VerticalAlignment="Center" TextWrapping="Wrap" />
+              </StackPanel>
+            </StackPanel>
+          </Border>
+
+          <StackPanel Spacing="4" Margin="0,6,0,0">
+            <CheckBox IsChecked="{Binding PauseAiOnBattery}" Content="Pause AI processing when on battery power" ToolTip.Tip="{DynamicResource Glossary.PauseOnBattery}" />
+            <CheckBox IsChecked="{Binding PauseAiWhileGaming}" Content="Pause AI while gaming or full screen" ToolTip.Tip="{DynamicResource Glossary.PauseWhileGaming}" />
+            <StackPanel ToolTip.Tip="{DynamicResource Glossary.UseGpu}">
+              <CheckBox IsChecked="{Binding UseGpuForLocalAi}" Content="Use graphics card for local AI" />
+              <TextBlock Text="Off = slower summaries, games keep the whole GPU." Classes="muted caption" Margin="28,0,0,0" TextWrapping="Wrap" />
+            </StackPanel>
+            <Grid ColumnDefinitions="260,200" Classes="row" Margin="0,6,0,0" ToolTip.Tip="{DynamicResource Glossary.IdleUnload}">
+              <TextBlock Text="Unload model after idle for" Classes="label" />
+              <ComboBox Grid.Column="1" ItemsSource="{Binding IdleUnloadOptions}" SelectedItem="{Binding IdleUnload}" HorizontalAlignment="Stretch" AutomationProperties.Name="Unload model after idle minutes" />
+            </Grid>
+          </StackPanel>
+        </StackPanel>
+      </Border>
+    </StackPanel>
+  </ScrollViewer>
+</UserControl>

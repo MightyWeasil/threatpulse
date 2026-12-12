@@ -282,7 +282,11 @@ public sealed class SyncEngine : ISyncRunner
 
         private async Task NewsAsync(CancellationToken ct)
         {
-            var sources = e._feeds.Where(f => f.Enabled && !settings.DisabledFeeds.Contains(f.Name, StringComparer.OrdinalIgnoreCase)).ToList();
+            var all = e._feeds.ToList();
+            foreach (var cf in settings.CustomFeeds)
+                if (!string.IsNullOrWhiteSpace(cf.Url) && !all.Any(f => string.Equals(f.Name, cf.Name, StringComparison.OrdinalIgnoreCase) || string.Equals(f.Url, cf.Url, StringComparison.OrdinalIgnoreCase)))
+                    all.Add(new FeedSource(cf.Name, cf.Url));
+            var sources = all.Where(f => f.Enabled && !settings.DisabledFeeds.Contains(f.Name, StringComparer.OrdinalIgnoreCase)).ToList();
             var errors = new ConcurrentBag<string>();
             var inserted = new ConcurrentBag<NewsItem>();
             await Parallel.ForEachAsync(sources, new ParallelOptions { MaxDegreeOfParallelism = 4, CancellationToken = ct }, async (src, token) =>

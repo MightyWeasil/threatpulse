@@ -4,11 +4,11 @@ using ThreatPulse.App.DesignData;
 using ThreatPulse.App.ViewModels;
 using ThreatPulse.Core;
 using ThreatPulse.Core.Ai;
+using ThreatPulse.Core.Alerts;
+using ThreatPulse.Core.Feeds;
 using ThreatPulse.Core.Data;
 using ThreatPulse.Core.LocalAi;
 #if REAL_SERVICES
-using ThreatPulse.Core.Alerts;
-using ThreatPulse.Core.Feeds;
 using ThreatPulse.Core.Sync;
 using ThreatPulse.Core.Secrets;
 #endif
@@ -28,6 +28,10 @@ public sealed record AppHostOptions
     /// <summary>Design data only: which model ids start out installed.</summary>
     public string[]? InstalledModels { get; init; }
     public bool EnableOsToasts { get; init; } = true;
+    /// <summary>Tests: replaces the alert sound player (default: winmm on Windows, silent elsewhere).</summary>
+    public ISoundPlayer? SoundPlayer { get; init; }
+    /// <summary>Tests: replaces the feed validator (design data uses an offline fake).</summary>
+    public IFeedValidator? FeedValidator { get; init; }
 }
 
 /// <summary>
@@ -52,10 +56,27 @@ public static class AppHost
         s.AddSingleton<IShell>(sp => sp.GetRequiredService<AvaloniaShell>());
         s.AddSingleton<IFilePicker>(sp => sp.GetRequiredService<AvaloniaShell>());
         // While AppController.IsGaming is true OS toasts are held and shown as one summary afterwards.
+        s.AddSingleton(sp => new AlertInbox(Path.Combine(paths.Root, "alerts.json"), sp.GetRequiredService<AppController>()));
+        s.AddSingleton<ISoundPlayer>(sp => options.SoundPlayer
+            ?? (OperatingSystem.IsWindows() && !options.UseDesignData ? new WinmmSoundPlayer(() => WinmmSoundPlayer.ExtractWav(paths.Root)) : new SilentSoundPlayer()));
+        s.AddSingleton(sp => new AlertSound(() => sp.GetRequiredService<AppSettings>(), () => sp.GetRequiredService<AppController>().IsGaming,
+            sp.GetRequiredService<ISoundPlayer>()));
         s.AddSingleton<INotifier>(sp => new CompositeNotifier(
             sp.GetRequiredService<NotificationCenter>(), sp.GetRequiredService<AppController>(), sp.GetRequiredService<IShell>(),
             options.EnableOsToasts ? CreateOsNotifier(sp.GetRequiredService<AppController>()) : null,
-            isGaming: () => sp.GetRequiredService<AppController>().IsGaming));
+            isGaming: () => sp.GetRequiredService<AppController>().IsGaming,
+            inbox: sp.GetRequiredService<AlertInbox>(), sound: sp.GetRequiredService<AlertSound>()));
+        // Email: real MailKit transport in the real build, a recording fake with design data. Failures surface once as an in-app notification.
+        s.AddSingleton<ISmtpSender>(sp => options.UseDesignData ? new FakeSmtpSender() : new MailKitSender());
+        s.AddSingleton(sp =>
+        {
+            var n = new EmailNotifier(() => sp.GetRequiredService<AppSettings>(), sp.GetRequiredService<ISecretStore>(), sp.GetRequiredService<ISmtpSender>(),
+                logger: sp.GetService<ILogger<EmailNotifier>>());
+            var center = sp.GetRequiredService<NotificationCenter>();
+            n.Failed += msg => center.Post("Email notification failed", msg.Replace("Email notification failed: ", ""), lifetime: TimeSpan.FromSeconds(15));
+            return n;
+        });
+        s.AddSingleton<IFeedValidator>(sp => options.FeedValidator ?? (options.UseDesignData ? new FakeFeedValidator() : new FeedValidator(FeedValidationHttp())));
         s.AddSingleton<UpdateService>();
         s.AddSingleton<ModelDownloadService>();
         s.AddSingleton<WindowPlacement>(_ => new WindowPlacement(paths.Root));
@@ -75,6 +96,13 @@ public static class AppHost
         else AddRealServices(s, paths);
 
         return s.BuildServiceProvider();
+    }
+
+    private static HttpClient FeedValidationHttp()
+    {
+        var h = new HttpClient { Timeout = TimeSpan.FromSeconds(60) };
+        h.DefaultRequestHeaders.UserAgent.ParseAdd("ThreatPulse/0.1 (+desktop app)");
+        return h;
     }
 
     private static INotifier? CreateOsNotifier(AppController controller)
@@ -162,13 +190,13 @@ public static class AppHost
         s.AddSingleton(new OllamaClient(aiHttp));
 
         // Summarisers
-        s.AddSingleton<ISummarizer>(sp => new LocalSummarizer(sp.GetRequiredService<ILocalEngine>(), aiHttp, sp.GetRequiredService<IModelStore>()));
+        s.AddSingleton<ISummarizer>(sp => new LocalSummarizer(sp.GetRequiredService<ILocalEngine>(), aiHttp, sp.GetRequiredService<IModelStore>(), sp.GetRequiredService<AppSettings>(), sp.GetService<ILogger<LocalSummarizer>>()));
         s.AddSingleton<ISummarizer>(sp => new ClaudeApiSummarizer(aiHttp, sp.GetRequiredService<AppSettings>(), sp.GetRequiredService<ISecretStore>()));
         s.AddSingleton<ISummarizer>(sp => new ClaudeCodeSummarizer(sp.GetRequiredService<AppSettings>()));
         foreach (var provider in CloudProviderCatalog.All)
         {
             var kind = provider.Kind;
-            s.AddSingleton<ISummarizer>(sp => new OpenAiCompatibleSummarizer(kind, aiHttp, sp.GetRequiredService<AppSettings>(), sp.GetRequiredService<ISecretStore>()));
+            s.AddSingleton<ISummarizer>(sp => new OpenAiCompatibleSummarizer(kind, aiHttp, sp.GetRequiredService<AppSettings>(), sp.GetRequiredService<ISecretStore>(), logger: sp.GetService<ILogger<OpenAiCompatibleSummarizer>>()));
         }
         s.AddSingleton<ISummarizerRouter>(sp => new SummarizerRouter(sp.GetRequiredService<AppSettings>(), sp.GetServices<ISummarizer>(), Log<SummarizerRouter>(sp)));
         s.AddSingleton(sp => new SummaryWorker(sp.GetRequiredService<ICveRepository>(), sp.GetRequiredService<INewsRepository>(),

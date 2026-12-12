@@ -91,10 +91,16 @@ public sealed class ClaudeCodeSummarizer : TextModelSummarizer
         return null;
     }
 
-    private async Task<CommandResult> DefaultRun(IReadOnlyList<string> args, string? stdin, TimeSpan timeout, CancellationToken ct)
+    private Task<CommandResult> DefaultRun(IReadOnlyList<string> args, string? stdin, TimeSpan timeout, CancellationToken ct)
     {
         var exe = _executable ?? FindClaude() ?? throw new FileNotFoundException(
             "Claude Code isn't installed. The Claude desktop app doesn't include it: install Claude Code (see Settings), run `claude` once to sign in, then press Test again.");
+        return RunProcessAsync(exe, args, stdin, timeout, ct);
+    }
+
+    /// <summary>Runs a program hidden, optionally feeding stdin; kills it on timeout/cancel. .cmd shims (npm) are started through cmd.exe.</summary>
+    public static async Task<CommandResult> RunProcessAsync(string exe, IReadOnlyList<string> args, string? stdin, TimeSpan timeout, CancellationToken ct)
+    {
         var psi = new ProcessStartInfo(exe)
         {
             UseShellExecute = false, CreateNoWindow = true,

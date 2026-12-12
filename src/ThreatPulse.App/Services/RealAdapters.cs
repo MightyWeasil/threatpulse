@@ -54,6 +54,7 @@ public sealed class RealSyncService : ISyncService
     private readonly IWatchlistRepository _watch;
     private readonly IBriefingRepository _briefings;
     private readonly AlertEngine _alerts;
+    private readonly EmailNotifier? _email;
     private readonly SummaryWorker _summaries;
     private readonly BriefingService _briefing;
     private readonly INotifier _notifier;
@@ -65,9 +66,9 @@ public sealed class RealSyncService : ISyncService
 
     public RealSyncService(SyncEngine engine, SyncScheduler scheduler, IWatchlistRepository watch, IBriefingRepository briefings,
         AlertEngine alerts, SummaryWorker summaries, BriefingService briefing, INotifier notifier, AppSettings settings,
-        ILogger<RealSyncService> log)
+        ILogger<RealSyncService> log, EmailNotifier? email = null)
     {
-        _log = log;
+        _log = log; _email = email;
         _engine = engine; _scheduler = scheduler; _watch = watch; _briefings = briefings; _alerts = alerts;
         _summaries = summaries; _briefing = briefing; _notifier = notifier; _settings = settings;
         _engine.Progress += (_, p) =>
@@ -120,12 +121,20 @@ public sealed class RealSyncService : ISyncService
                 var watch = await _watch.GetAllAsync();
                 var alerts = _alerts.Evaluate(result.ChangedCves, result.NewNews, watch, DateTimeOffset.Now);
                 Post(() => { foreach (var a in alerts.Take(5)) _notifier.Show(a); }); // never more than 5 toasts per cycle
+                if (_email is not null && alerts.Count > 0) _ = SendEmailAsync(alerts); // one mail per sync
             }
         }
         catch (Exception ex) { _log.LogWarning(ex, "Alerting failed"); }
+        if (_email is { PendingCount: > 0 }) _ = _email.FlushPendingAsync(); // held by the 5-minute limit earlier
 
         Post(() => { StateChanged?.Invoke(this, EventArgs.Empty); DataChanged?.Invoke(this, EventArgs.Empty); });
         await RunSummariesAsync();
+    }
+
+    private async Task SendEmailAsync(IReadOnlyList<Alert> alerts)
+    {
+        try { await _email!.SendBatchAsync(alerts); }
+        catch (Exception ex) { _log.LogWarning(ex, "Email alert failed"); } // EmailNotifier does not throw; this is belt and braces
     }
 
     /// <summary>Processes the AI queue in small batches so new summaries appear progressively.</summary>
@@ -160,8 +169,10 @@ public sealed class RealSyncService : ISyncService
                     && LastSync is not null) // wait for at least one sync so there is data to brief on
                 {
                     await _summaryGate.WaitAsync(ct); // don't compete with the summary queue for the local model
-                    try { await _briefing.GenerateAsync(today, ct); }
+                    Briefing? generated;
+                    try { generated = await _briefing.GenerateAsync(today, ct); }
                     finally { _summaryGate.Release(); }
+                    if (_email is not null && generated is not null) _ = _email.SendBriefingAsync(today, generated.Content, ct);
                     Post(() => _notifier.Show(new Alert(AlertKind.DailyBriefing, "Your daily briefing is ready",
                         "Today's top threats, summarised. Open ThreatPulse to read it.")));
                     Post(() => DataChanged?.Invoke(this, EventArgs.Empty));

@@ -1,0 +1,115 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:ThreatPulse.App.ViewModels"
+             xmlns:shapes="using:Avalonia.Controls.Shapes"
+             x:Class="ThreatPulse.App.Views.Settings.NotificationsSection"
+             x:DataType="vm:SettingsViewModel">
+  <UserControl.Styles>
+    <Style Selector="TextBlock.label"><Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}" /><Setter Property="VerticalAlignment" Value="Center" /></Style>
+    <Style Selector="Border.card > StackPanel > Grid.row"><Setter Property="MinHeight" Value="36" /></Style>
+    <Style Selector="TextBlock.msg"><Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}" /></Style>
+    <Style Selector="TextBlock.msg.err"><Setter Property="Foreground" Value="{DynamicResource AlertMarkBrush}" /></Style>
+  </UserControl.Styles>
+  <ScrollViewer HorizontalScrollBarVisibility="Disabled">
+    <StackPanel Margin="24,20,24,32" MaxWidth="900" HorizontalAlignment="Stretch" Spacing="16">
+      <Border Classes="card">
+        <StackPanel Spacing="14">
+          <TextBlock Text="Notifications" Classes="h2" />
+          <Grid ColumnDefinitions="200,Auto,Auto,Auto" ColumnSpacing="12" Classes="row">
+            <TextBlock Text="Quiet hours" Classes="label" ToolTip.Tip="{DynamicResource Glossary.QuietHours}" />
+            <TimePicker Grid.Column="1" SelectedTime="{Binding QuietStart}" ClockIdentifier="24HourClock" MinuteIncrement="5" />
+            <TextBlock Grid.Column="2" Text="to" Classes="muted" VerticalAlignment="Center" />
+            <TimePicker Grid.Column="3" SelectedTime="{Binding QuietEnd}" ClockIdentifier="24HourClock" MinuteIncrement="5" />
+          </Grid>
+          <Grid ColumnDefinitions="200,Auto" Classes="row">
+            <TextBlock Text="Daily briefing time" Classes="label" ToolTip.Tip="{DynamicResource Glossary.BriefingTime}" />
+            <TimePicker Grid.Column="1" SelectedTime="{Binding BriefingTime}" ClockIdentifier="24HourClock" MinuteIncrement="5" />
+          </Grid>
+          <Grid ColumnDefinitions="200,Auto,Auto,*" ColumnSpacing="12" Classes="row">
+            <TextBlock Text="Alert sound" Classes="label" ToolTip.Tip="A short chime when an alert appears. Silent during quiet hours and while a game is running." />
+            <ToggleSwitch Grid.Column="1" IsChecked="{Binding PlayAlertSound}" OnContent="Play a sound for alerts" OffContent="Play a sound for alerts" AutomationProperties.Name="Play a sound for alerts" />
+            <Button Grid.Column="2" Classes="btn" Command="{Binding TestSoundCommand}" Content="Test sound" AutomationProperties.Name="Test sound" />
+            <TextBlock Grid.Column="3" Text="{Binding SoundTestText}" Classes="muted caption" VerticalAlignment="Center" TextWrapping="Wrap" />
+          </Grid>
+          <Grid ColumnDefinitions="200,Auto,*" ColumnSpacing="12" Classes="row">
+            <TextBlock Text="Test" Classes="label" />
+            <Button Grid.Column="1" Classes="btn" Command="{Binding SendTestNotificationCommand}" Content="Send test notification" />
+            <TextBlock Grid.Column="2" Text="{Binding TestNotificationText}" Classes="muted caption" TextWrapping="Wrap" VerticalAlignment="Center" />
+          </Grid>
+        </StackPanel>
+      </Border>
+      <Border Classes="card">
+        <StackPanel Spacing="12">
+          <Grid ColumnDefinitions="*,Auto">
+            <StackPanel Spacing="2">
+              <TextBlock Text="Email notifications" Classes="h3" />
+              <TextBlock Text="Get alerts by email through your own mail account. The password is kept in Windows Credential Manager, not in the settings file." Classes="muted caption" TextWrapping="Wrap" />
+            </StackPanel>
+            <ToggleSwitch Grid.Column="1" IsChecked="{Binding EmailEnabled}" OnContent="On" OffContent="Off" VerticalAlignment="Top" AutomationProperties.Name="Email notifications" />
+          </Grid>
+          <Grid ColumnDefinitions="200,260" Classes="row">
+            <TextBlock Text="Provider" Classes="label" />
+            <ComboBox Grid.Column="1" ItemsSource="{Binding EmailPresets}" SelectedItem="{Binding SelectedEmailPreset}" HorizontalAlignment="Stretch" AutomationProperties.Name="Mail provider preset">
+              <ComboBox.ItemTemplate><DataTemplate x:DataType="vm:EmailPreset"><TextBlock Text="{Binding Name}" /></DataTemplate></ComboBox.ItemTemplate>
+            </ComboBox>
+          </Grid>
+          <Border Classes="chip" Padding="10,8" HorizontalAlignment="Left" IsVisible="{Binding HasEmailPresetNote}">
+            <TextBlock Text="{Binding EmailPresetNote}" TextWrapping="Wrap" MaxWidth="640" FontSize="12" />
+          </Border>
+          <Grid ColumnDefinitions="200,*,Auto,110" Classes="row">
+            <TextBlock Text="SMTP server" Classes="label" />
+            <TextBox Grid.Column="1" Margin="0,0,8,0" Text="{Binding EmailHost}" Watermark="smtp.example.com" AutomationProperties.Name="SMTP server" />
+            <TextBlock Grid.Column="2" Text="Port" Classes="label" Margin="0,0,8,0" />
+            <TextBox Grid.Column="3" Text="{Binding EmailPortText}" AutomationProperties.Name="SMTP port" />
+          </Grid>
+          <Grid ColumnDefinitions="200,260" Classes="row">
+            <TextBlock Text="Security" Classes="label" />
+            <ComboBox Grid.Column="1" ItemsSource="{Binding EmailSecurityOptions}" SelectedItem="{Binding EmailSecurity}" HorizontalAlignment="Stretch" AutomationProperties.Name="Connection security">
+              <ComboBox.ItemTemplate><DataTemplate x:DataType="vm:EmailSecurityOption"><TextBlock Text="{Binding Label}" /></DataTemplate></ComboBox.ItemTemplate>
+            </ComboBox>
+          </Grid>
+          <Grid ColumnDefinitions="200,*" Classes="row">
+            <TextBlock Text="Username" Classes="label" />
+            <TextBox Grid.Column="1" Text="{Binding EmailUsername}" Watermark="Usually your email address" AutomationProperties.Name="SMTP username" />
+          </Grid>
+          <Grid ColumnDefinitions="200,*" Classes="row">
+            <TextBlock Text="Password" Classes="label" />
+            <TextBox Grid.Column="1" Text="{Binding EmailPassword}" PasswordChar="•" Watermark="Password or app password" AutomationProperties.Name="SMTP password" />
+          </Grid>
+          <Grid ColumnDefinitions="200,*" Classes="row">
+            <TextBlock Text="From" Classes="label" />
+            <TextBox Grid.Column="1" Text="{Binding EmailFrom}" Watermark="alerts@example.com" AutomationProperties.Name="From address" />
+          </Grid>
+          <Grid ColumnDefinitions="200,*" Classes="row">
+            <TextBlock Text="To" Classes="label" />
+            <TextBox Grid.Column="1" Text="{Binding EmailTo}" Watermark="you@example.com (separate several with commas)" AutomationProperties.Name="Recipients" />
+          </Grid>
+          <Grid ColumnDefinitions="200,*" Classes="row">
+            <TextBlock Text="Send emails for" Classes="label" VerticalAlignment="Top" Margin="0,8,0,0" />
+            <StackPanel Grid.Column="1" Spacing="2">
+              <ItemsControl ItemsSource="{Binding EmailKinds}">
+                <ItemsControl.ItemTemplate>
+                  <DataTemplate x:DataType="vm:EmailKindOption">
+                    <CheckBox IsChecked="{Binding IsChecked}" Content="{Binding Label}" ToolTip.Tip="{Binding Tip}" AutomationProperties.Name="{Binding Label}" />
+                  </DataTemplate>
+                </ItemsControl.ItemTemplate>
+              </ItemsControl>
+              <CheckBox IsChecked="{Binding EmailRespectQuietHours}" Content="Also stay quiet during quiet hours" Margin="0,6,0,0" />
+              <TextBlock Text="Alerts from one refresh arrive in one email, at most one every 5 minutes. Exploited-on-watchlist alerts are always sent right away." Classes="muted caption" TextWrapping="Wrap" Margin="0,4,0,0" />
+            </StackPanel>
+          </Grid>
+          <Grid ColumnDefinitions="200,Auto,*" ColumnSpacing="12" Classes="row">
+            <TextBlock Text="Test" Classes="label" />
+            <Button Grid.Column="1" Classes="btn" Command="{Binding SendTestEmailCommand}" AutomationProperties.Name="Send test email">
+              <StackPanel Orientation="Horizontal" Spacing="8">
+                <shapes:Arc Classes="spinner running" IsVisible="{Binding IsSendingTestEmail}" Width="13" Height="13" StartAngle="0" SweepAngle="270" StrokeThickness="2" Stroke="{DynamicResource AccentTextBrush}" StrokeLineCap="Round" VerticalAlignment="Center" />
+                <TextBlock Text="Send test email" />
+              </StackPanel>
+            </Button>
+            <TextBlock Grid.Column="2" Text="{Binding EmailTestText}" IsVisible="{Binding HasEmailTestText}" Classes="caption msg" Classes.err="{Binding EmailTestIsError}" TextWrapping="Wrap" VerticalAlignment="Center" />
+          </Grid>
+        </StackPanel>
+      </Border>
+    </StackPanel>
+  </ScrollViewer>
+</UserControl>

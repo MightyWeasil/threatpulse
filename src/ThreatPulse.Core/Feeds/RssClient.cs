@@ -39,7 +39,10 @@ public sealed partial class RssClient : IRssClient
     }
 
     /// <summary>Parses RSS 2.0 or Atom. Throws XmlException on malformed XML (FetchAsync catches it).</summary>
-    public static IReadOnlyList<NewsItem> Parse(string xml, string sourceName)
+    public static IReadOnlyList<NewsItem> Parse(string xml, string sourceName) => ParseWithTitle(xml, sourceName).Items;
+
+    /// <summary>Like <see cref="Parse"/> but also returns the feed's own title (null if it has none).</summary>
+    public static (string? Title, IReadOnlyList<NewsItem> Items) ParseWithTitle(string xml, string sourceName)
     {
         var settings = new XmlReaderSettings { DtdProcessing = DtdProcessing.Ignore, XmlResolver = null, IgnoreWhitespace = true };
         using var sr = new StringReader(xml.TrimStart('﻿', ' ', '\r', '\n', '\t'));
@@ -78,7 +81,8 @@ public sealed partial class RssClient : IRssClient
                 Snippet = HtmlText.Strip(raw, SnippetMax),
             });
         }
-        return items;
+        var title0 = HtmlText.Strip(feed.Title?.Text, 120);
+        return (title0.Length == 0 ? null : title0, items);
     }
 }
 

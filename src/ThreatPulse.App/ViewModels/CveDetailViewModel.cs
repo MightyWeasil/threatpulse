@@ -64,6 +64,29 @@ public sealed partial class CveDetailViewModel : ViewModelBase
         _router = router; _shell = shell; _center = center; _controller = controller;
     }
 
+    /// <summary>"Using: Ollama · qwen-uncensored-iq2": the backend that Summarise now will use.</summary>
+    public string UsingText
+    {
+        get
+        {
+            try { return "Using: " + _router.For(AiJob.CveSummary).BackendLabel; }
+            catch (Exception) { return ""; }
+        }
+    }
+    public bool HasUsingText => UsingText.Length > 0;
+
+    [ObservableProperty] private string? _summaryErrorDetails;
+    public bool HasSummaryErrorDetails => !string.IsNullOrEmpty(SummaryErrorDetails);
+    partial void OnSummaryErrorDetailsChanged(string? value) => OnPropertyChanged(nameof(HasSummaryErrorDetails));
+
+    [RelayCommand]
+    private async Task CopySummaryErrorDetailsAsync()
+    {
+        if (string.IsNullOrEmpty(SummaryErrorDetails)) return;
+        await _shell.CopyTextAsync(SummaryErrorDetails);
+        _center.Post("Details copied", "Paste them into a bug report or the support chat.");
+    }
+
     [ObservableProperty] private CveRecord? _cve;
     [ObservableProperty] private bool _isLoading = true;
     [ObservableProperty] private bool _notFound;
@@ -210,7 +233,7 @@ public sealed partial class CveDetailViewModel : ViewModelBase
         var cve = Cve;
         _sumCts?.Cancel();
         var cts = _sumCts = new CancellationTokenSource(TimeSpan.FromMinutes(5));
-        IsSummarizing = true; SummaryError = null;
+        IsSummarizing = true; SummaryError = null; SummaryErrorDetails = null; OnPropertyChanged(nameof(UsingText));
         try
         {
             var r = await _router.RunAsync(AiJob.CveSummary, s => s.SummarizeCveAsync(cve, cts.Token), cts.Token);
@@ -221,7 +244,11 @@ public sealed partial class CveDetailViewModel : ViewModelBase
             _controller.NotifySummaryChanged(cve.CveId);
         }
         catch (OperationCanceledException) { SummaryError = "The summary was cancelled or timed out."; }
-        catch (Exception ex) { SummaryError = $"Could not summarise: {ex.Message}"; }
+        catch (Exception ex)
+        {
+            SummaryError = $"Could not summarise: {ex.Message}";
+            SummaryErrorDetails = AiCallException.DetailsOf(ex);
+        }
         finally { IsSummarizing = false; }
     }
     [RelayCommand] private Task ToggleReadAsync() => SetReadAsync(!IsRead);

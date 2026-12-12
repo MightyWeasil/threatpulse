@@ -4,7 +4,8 @@ using ThreatPulse.Core.Models;
 namespace ThreatPulse.Core.Ai;
 
 /// <summary>A model call: system + user text, optionally constrained to a JSON schema.</summary>
-public sealed record ModelRequest(AiJob Job, string System, string User, int MaxTokens, string? SchemaName = null, JsonObject? Schema = null);
+/// <param name="AllowEmpty">Connection tests: an empty answer from a successful call is fine.</param>
+public sealed record ModelRequest(AiJob Job, string System, string User, int MaxTokens, string? SchemaName = null, JsonObject? Schema = null, bool AllowEmpty = false);
 
 /// <summary>Shared summarising logic; subclasses only provide "send prompt, get text".</summary>
 public abstract class TextModelSummarizer : ISummarizer
@@ -27,7 +28,8 @@ public abstract class TextModelSummarizer : ISummarizer
         await PrepareAsync(AiJob.CveSummary, ct).ConfigureAwait(false);
         var raw = await CompleteAsync(new(AiJob.CveSummary, Prompts.SystemPrompt, Prompts.CveUserPrompt(cve), SummaryTokens, "cve_summary", Prompts.CveSchema()), ct).ConfigureAwait(false);
         var obj = Prompts.ExtractJsonObject(raw);
-        var summary = Prompts.CleanSummary(obj?["summary"]?.GetValue<string>() ?? (obj is null ? raw : null));
+        // Tiny / low-bit models often break the JSON: use the summary field if we can find one, else the plain text.
+        var summary = Prompts.CleanSummary(Prompts.SummaryFrom(obj, raw));
         if (summary.Length == 0) throw new InvalidOperationException("Model returned an empty summary.");
         return new(summary, ModelLabel(AiJob.CveSummary), Prompts.CleanFixedVersion(Str(obj, "fixed_version")), Prompts.CleanKb(Str(obj, "kb")));
     }
@@ -36,9 +38,10 @@ public abstract class TextModelSummarizer : ISummarizer
     {
         await PrepareAsync(AiJob.NewsSummary, ct).ConfigureAwait(false);
         var raw = await CompleteAsync(new(AiJob.NewsSummary, Prompts.SystemPrompt, Prompts.NewsUserPrompt(item), SummaryTokens, "news_summary", Prompts.NewsSchema()), ct).ConfigureAwait(false);
-        var obj = Prompts.ExtractJsonObject(raw) ?? throw new InvalidOperationException("Model did not return JSON.");
-        var summary = Prompts.CleanSummary(obj["summary"]?.GetValue<string>());
+        var obj = Prompts.ExtractJsonObject(raw);
+        var summary = Prompts.CleanSummary(Prompts.SummaryFrom(obj, raw));
         if (summary.Length == 0) throw new InvalidOperationException("Model returned an empty summary.");
+        obj ??= new JsonObject();
         var cves = Prompts.CleanCveIds(Prompts.StringArray(obj, "cves"));
         return new(summary, Prompts.CleanTags(Prompts.StringArray(obj, "tags")), cves, Prompts.CleanVendors(Prompts.StringArray(obj, "vendors")), ModelLabel(AiJob.NewsSummary));
     }
@@ -72,7 +75,7 @@ public abstract class TextModelSummarizer : ISummarizer
             if (!await IsAvailableAsync(ct).ConfigureAwait(false)) return (false, DisplayName + " is not configured (no API key / not installed).");
             await PrepareAsync(AiJob.Ask, ct).ConfigureAwait(false);
             var sw = System.Diagnostics.Stopwatch.StartNew();
-            await CompleteAsync(new(AiJob.Ask, "Reply with the single word OK.", "ping", 16), ct).ConfigureAwait(false);
+            await CompleteAsync(new(AiJob.Ask, "Reply with the single word OK.", "ping", 16, AllowEmpty: true), ct).ConfigureAwait(false);
             return (true, $"{DisplayName} responded in {sw.Elapsed.TotalSeconds:0.0}s.");
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }

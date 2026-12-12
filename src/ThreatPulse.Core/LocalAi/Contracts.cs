@@ -91,6 +91,8 @@ public interface ILocalEngine : IAsyncDisposable
     IDisposable BeginRequest() => NullScope.Instance;
     /// <summary>Model name to put in the request's "model" field (external engines: the user's chosen model). Default: LoadedModel.Id.</summary>
     string? ModelName => LoadedModel?.Id;
+    /// <summary>True when the engine is the user's Ollama: callers then use Ollama's native /api/chat (reliable "think": false, no hidden-reasoning surprises).</summary>
+    bool IsOllama => false;
     /// <summary>While paused (gaming), EnsureRunningAsync throws EnginePausedException. GamingGuard calls this; also call StopAsync.</summary>
     void SetPaused(bool paused) { }
     /// <summary>The summary queue is empty: the engine may unload after a short grace period instead of waiting for the full idle time.</summary>

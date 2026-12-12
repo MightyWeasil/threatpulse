@@ -65,6 +65,7 @@ public sealed class LocalEngineSwitch : ILocalEngine
     public string? ApiKey => Current.ApiKey;
     public ModelInfo? LoadedModel => Current.LoadedModel;
     public string? ModelName => Current.ModelName;
+    public bool IsOllama => Current.IsOllama;
     public event EventHandler<EngineState>? StateChanged;
 
     public void Touch() => Current.Touch();

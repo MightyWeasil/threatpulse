@@ -10,6 +10,7 @@ using ThreatPulse.App.Services;
 using ThreatPulse.App.ViewModels;
 using ThreatPulse.App.Views;
 using ThreatPulse.Core;
+using ThreatPulse.Core.Ai;
 using ThreatPulse.Core.Models;
 using Xunit;
 
@@ -100,6 +101,16 @@ public class ScreenshotTests
                 var sevButton = win.GetVisualDescendants().OfType<Button>().First(b => b.Name == "SeverityButton");
                 sevButton.Flyout!.ShowAt(sevButton);
                 await WaitAsync(() => false, 250);
+                sevButton.Flyout.Hide();
+                // Sort dropdown open.
+                var sortBox = win.GetVisualDescendants().OfType<ComboBox>().First(b => b.Name == "SortBox");
+                vm.Feed.SortIndex = 2;
+                await WaitAsync(() => vm.Feed.HasNewsSortNote, 500);
+                await WaitAsync(() => false, 250);
+                Capture(win, "feed-sorted", theme);
+                sortBox.IsDropDownOpen = true;
+                await WaitAsync(() => false, 250);
+                Capture(win, "feed-sort-open", theme);
                 break;
             case "exploited":
                 vm.NavigateTo(NavPage.Exploited);
@@ -135,32 +146,57 @@ public class ScreenshotTests
                 await WaitAsync(() => vm.Settings.Watchlist.Count > 0);
                 vm.Settings.Models[1].DownloadCommand.Execute(null);
                 await WaitAsync(() => vm.Settings.Models[1].Percent > 40, 6000);
-                var sv = win.GetVisualDescendants().OfType<ScrollViewer>().First(x => x.Content is StackPanel);
                 // Cloud AI sample state: a saved key, a successful test and a failed one.
-                vm.Settings.Providers[0].ApiKey = "sk-ant-demo"; vm.Settings.Providers[0].SaveCommand.Execute(null);
-                await vm.Settings.Providers[0].TestCommand.ExecuteAsync(null);
+                vm.Settings.Providers[1].ApiKey = "sk-ant-demo"; vm.Settings.Providers[1].SaveCommand.Execute(null);
+                await vm.Settings.Providers[1].TestCommand.ExecuteAsync(null);
+                vm.Settings.ClaudeCodeTile!.ShowState(new(ClaudeCodeState.NotInstalled, null, null));
                 vm.Settings.Providers[2].ApiKey = "sk-demo"; vm.Settings.Providers[2].SaveCommand.Execute(null);
                 vm.Settings.Providers[3].Model = "deepseek-reasoner";
-                sv.ScrollToHome();
-                Capture(win, "settings-top", theme);
-                sv.Offset = new Vector(0, 640);
-                Dispatcher.UIThread.RunJobs();
-                Capture(win, "settings-mid", theme);
                 vm.Notifications.Items.Clear();
-                foreach (var (heading, name) in new[] { ("Use my own", "settings-own"), ("Cloud AI (optional)", "settings-cloud"), ("Which AI handles each task", "settings-routing"), ("Watchlist", "settings-watch"), ("General", "settings-general") })
+                foreach (var item in vm.Settings.Sections)
                 {
-                    if (name == "settings-own") { vm.Settings.OwnModeIndex = 0; await vm.Settings.DetectOllamaCommand.ExecuteAsync(null); }
-                    var tb = win.GetVisualDescendants().OfType<TextBlock>().First(t => t.Text == heading);
-                    ScrollHeadingToTop(sv, tb);
-                    Capture(win, name, theme);
+                    vm.Settings.SelectedSection = item;
+                    Dispatcher.UIThread.RunJobs();
+                    var sv = win.GetVisualDescendants().OfType<ScrollViewer>().First(x => x.IsVisible && x.IsEffectivelyVisible && x.Content is StackPanel);
+                    sv.ScrollToHome();
+                    var key = item.Section switch
+                    {
+                        SettingsSection.AiModel => "ai", SettingsSection.CloudAi => "cloud", SettingsSection.Data => "data", SettingsSection.Watchlist => "watchlist",
+                        SettingsSection.Notifications => "notifications", SettingsSection.General => "general", _ => "about",
+                    };
+                    Capture(win, "settings-" + key, theme);
+                    if (item.Section == SettingsSection.AiModel)
+                    {
+                        vm.Settings.OwnModeIndex = 0; await vm.Settings.DetectOllamaCommand.ExecuteAsync(null);
+                        ScrollHeadingToTop(sv, win.GetVisualDescendants().OfType<TextBlock>().First(t => t.Text == "Use my own"));
+                        Capture(win, "settings-ai-own", theme);
+                        vm.Settings.OwnModeIndex = 1; vm.Settings.OwnLlamaServerPath = @"C:\llama.cpp\llama-server.exe"; vm.Settings.OwnModelPath = @"D:\models\qwen3-8b-q4_k_m.gguf";
+                        Dispatcher.UIThread.RunJobs();
+                        Capture(win, "settings-ai-own-llama", theme);
+                        vm.Settings.OwnModeIndex = 2; vm.Settings.ExternalUrl = "http://127.0.0.1:1234/v1"; vm.Settings.ExternalModel = "qwen2.5-7b-instruct";
+                        Dispatcher.UIThread.RunJobs();
+                        Capture(win, "settings-ai-own-external", theme);
+                        vm.Settings.OwnModeIndex = 0;
+                    }
+                    if (item.Section == SettingsSection.CloudAi)
+                    {
+                        var tile = vm.Settings.ClaudeCodeTile!;
+                        var exe = @"C:\Users\me\.local\bin\claude.exe";
+                        tile.ShowState(new(ClaudeCodeState.NotInstalled, null, null));
+                        Capture(win, "settings-cloud-claude-notinstalled", theme);
+                        tile.ShowState(new(ClaudeCodeState.NotSignedIn, exe, "2.1.4"));
+                        Capture(win, "settings-cloud-claude-notsignedin", theme);
+                        tile.ShowState(new(ClaudeCodeState.Ready, exe, "2.1.4"));
+                        Capture(win, "settings-cloud-claude-ready", theme);
+                        var claudeOpt = vm.Settings.Routing[0].Options.First(o => o.Kind == AiProviderKind.ClaudeCode);
+                        vm.Settings.Routing[0].Selected = claudeOpt; vm.Settings.Routing[2].Selected = claudeOpt;
+                        ScrollHeadingToTop(sv, win.GetVisualDescendants().OfType<TextBlock>().First(t => t.Text == "Which AI handles each task"));
+                        Capture(win, "settings-cloud-routing", theme);
+                        vm.Settings.Routing[0].Selected = vm.Settings.Routing[0].Options[0]; vm.Settings.Routing[2].Selected = vm.Settings.Routing[2].Options[0];
+                        tile.ShowState(new(ClaudeCodeState.NotInstalled, null, null));
+                    }
                 }
-                vm.Settings.OwnModeIndex = 1; vm.Settings.OwnLlamaServerPath = @"C:\llama.cpp\llama-server.exe"; vm.Settings.OwnModelPath = @"D:\models\qwen3-8b-q4_k_m.gguf";
-                ScrollHeadingToTop(sv, win.GetVisualDescendants().OfType<TextBlock>().First(t => t.Text == "Use my own"));
-                Capture(win, "settings-own-llama", theme);
-                vm.Settings.OwnModeIndex = 2; vm.Settings.ExternalUrl = "http://127.0.0.1:1234/v1"; vm.Settings.ExternalModel = "qwen2.5-7b-instruct";
-                Dispatcher.UIThread.RunJobs();
-                Capture(win, "settings-own-external", theme);
-                sv.ScrollToEnd();
+                vm.Settings.SelectSection(SettingsSection.About);
                 vm.Notifications.Post("Claude API key saved", "Stored in Windows Credential Manager.");
                 break;
         }
@@ -225,5 +261,28 @@ public class ScreenshotTests
     {
         var c = (StackPanel)ThreatPulse.App.Controls.MarkdownView.Build("# T\n\ntext **bold** more\n\n- a\n- b\n\n1. x");
         Assert.Equal(5, c.Children.Count);
+    }
+
+    [AvaloniaFact]
+    public async Task Feed_sort_changes_order_and_is_persisted()
+    {
+        var paths = new AppPaths(Path.Combine(Path.GetTempPath(), "tp-ui-" + Guid.NewGuid().ToString("N")));
+        var settings = new AppSettings { FirstRunComplete = true };
+        await using var sp = AppHost.Build(paths, settings, new AppHostOptions { EnableOsToasts = false, UseDesignData = true });
+        var feed = sp.GetRequiredService<LiveFeedViewModel>();
+        await feed.ActivateAsync();
+        await WaitAsync(() => feed.CvePane.Items.Count > 1);
+        Assert.False(feed.HasNewsSortNote);
+        feed.SortIndex = 1; // oldest
+        await WaitAsync(() => feed.CvePane.Items.Count > 1 && feed.CvePane.Items[0].When <= feed.CvePane.Items[^1].When);
+        var times = feed.CvePane.Items.Select(i => i.When).ToList();
+        Assert.Equal(times.OrderBy(t => t), times);
+        Assert.Equal(FeedSort.Oldest, settings.FeedSort);
+        Assert.False(feed.HasNewsSortNote);
+        feed.SortIndex = 2; // most severe: news note appears, exploited first
+        Assert.True(feed.HasNewsSortNote);
+        await WaitAsync(() => feed.CvePane.Items.Count > 1 && feed.CvePane.Items[0] is CveItemViewModel { InKev: true });
+        Assert.Equal(FeedSort.Severity, settings.FeedSort);
+        Assert.True(feed.CvePane.Items.OfType<CveItemViewModel>().First().InKev);
     }
 }

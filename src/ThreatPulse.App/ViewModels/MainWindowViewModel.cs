@@ -32,6 +32,8 @@ public sealed partial class MainWindowViewModel : ViewModelBase
         _dl = sp.GetRequiredService<ModelDownloadService>();
         _controller = sp.GetRequiredService<AppController>();
         Notifications = sp.GetRequiredService<NotificationCenter>();
+        Inbox = sp.GetRequiredService<AlertInbox>();
+        Inbox.Changed += () => { OnPropertyChanged(nameof(TrayTooltip)); };
         Feed = sp.GetRequiredService<LiveFeedViewModel>();
         Exploited = sp.GetRequiredService<ExploitedViewModel>();
         Briefing = sp.GetRequiredService<BriefingViewModel>();
@@ -79,6 +81,23 @@ public sealed partial class MainWindowViewModel : ViewModelBase
     public bool ClockRunning => _clock.IsEnabled;
 
     public NotificationCenter Notifications { get; }
+    /// <summary>Alerts raised so far (bell badge + panel).</summary>
+    public AlertInbox Inbox { get; }
+    /// <summary>The window closes the bell flyout when this fires (after an entry was opened).</summary>
+    public event Action? CloseAlertPanelRequested;
+
+    [RelayCommand]
+    private void OpenAlert(AlertEntry? entry)
+    {
+        if (entry is null) return;
+        Inbox.MarkRead(entry);
+        CloseAlertPanelRequested?.Invoke();
+        if (entry.CveId is { } id) ShowCve(id);
+        else NavigateTo(NavPage.Feed);
+    }
+
+    [RelayCommand]
+    private void MarkAllAlertsRead() => Inbox.MarkAllRead();
     public LiveFeedViewModel Feed { get; }
     public ExploitedViewModel Exploited { get; }
     public BriefingViewModel Briefing { get; }
@@ -104,7 +123,9 @@ public sealed partial class MainWindowViewModel : ViewModelBase
     public string RefreshLabel => IsSyncing ? "Syncing" : "Refresh";
     public bool IsDetail => Current is CveDetailViewModel;
     public string PausedText => _controller.AlertsPaused ? "Alerts paused" : "";
-    public string TrayTooltip => UnreadCritical > 0 ? $"ThreatPulse - {UnreadCritical} unread critical" : "ThreatPulse - no unread critical";
+    public string TrayTooltip =>
+        (Inbox.UnreadCount > 0 ? $"ThreatPulse - {Inbox.UnreadCount} unread alert{(Inbox.UnreadCount == 1 ? "" : "s")}" : "ThreatPulse - no unread alerts")
+        + (UnreadCritical > 0 ? $" ({UnreadCritical} unread critical)" : "");
 
     partial void OnCurrentChanged(ViewModelBase value) => OnPropertyChanged(nameof(IsDetail));
     partial void OnIsSyncingChanged(bool value) { OnPropertyChanged(nameof(SyncText)); OnPropertyChanged(nameof(RefreshLabel)); SpinnerRunning = value && _controller.AnimationsEnabled; }

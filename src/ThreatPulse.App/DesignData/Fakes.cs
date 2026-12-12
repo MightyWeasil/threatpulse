@@ -33,7 +33,15 @@ public sealed class FakeCveRepository : ICveRepository
         if (!string.IsNullOrWhiteSpace(q.Vendor)) r = r.Where(c => c.Vendors.Contains(q.Vendor, StringComparison.OrdinalIgnoreCase) || c.Products.Contains(q.Vendor, StringComparison.OrdinalIgnoreCase));
         if (!string.IsNullOrWhiteSpace(q.Search)) r = r.Where(c => c.CveId.Contains(q.Search, StringComparison.OrdinalIgnoreCase) || c.Description.Contains(q.Search, StringComparison.OrdinalIgnoreCase) || (c.Title?.Contains(q.Search, StringComparison.OrdinalIgnoreCase) ?? false) || c.Vendors.Contains(q.Search, StringComparison.OrdinalIgnoreCase));
         if (q.Since is { } s) r = r.Where(c => c.Published >= s);
-        return Task.FromResult<IReadOnlyList<CveRecord>>(r.OrderByDescending(c => c.Published).Skip(q.Offset).Take(q.Limit).ToList());
+        r = q.Sort switch
+        {
+            FeedSort.Oldest => r.OrderBy(c => c.Published),
+            FeedSort.Severity => r.OrderByDescending(c => c.InKev).ThenByDescending(c => c.CvssScore.HasValue).ThenByDescending(c => c.CvssScore).ThenByDescending(c => c.Published),
+            FeedSort.Epss => r.OrderByDescending(c => c.Epss.HasValue).ThenByDescending(c => c.Epss).ThenByDescending(c => c.Published),
+            FeedSort.RecentlyUpdated => r.OrderByDescending(c => c.LastModified),
+            _ => r.OrderByDescending(c => c.Published),
+        };
+        return Task.FromResult<IReadOnlyList<CveRecord>>(r.Skip(q.Offset).Take(q.Limit).ToList());
     }
     public Task<IReadOnlyList<CveRecord>> GetKevAsync(int limit = 500, CancellationToken ct = default) =>
         Task.FromResult<IReadOnlyList<CveRecord>>(_cves.Where(c => c.InKev).OrderByDescending(c => c.KevDateAdded).Take(limit).ToList());
@@ -92,7 +100,7 @@ public sealed class FakeNewsRepository : INewsRepository
         if (!string.IsNullOrWhiteSpace(q.Vendor)) r = r.Where(n => n.Title.Contains(q.Vendor, StringComparison.OrdinalIgnoreCase));
         if (!string.IsNullOrWhiteSpace(q.Search)) r = r.Where(n => n.Title.Contains(q.Search, StringComparison.OrdinalIgnoreCase) || (n.Summary?.Contains(q.Search, StringComparison.OrdinalIgnoreCase) ?? false));
         if (q.Since is { } s) r = r.Where(n => n.Published >= s);
-        return Task.FromResult<IReadOnlyList<NewsItem>>(r.OrderByDescending(n => n.Published).Skip(q.Offset).Take(q.Limit).ToList());
+        return Task.FromResult<IReadOnlyList<NewsItem>>((q.Sort == FeedSort.Oldest ? r.OrderBy(n => n.Published) : r.OrderByDescending(n => n.Published)).Skip(q.Offset).Take(q.Limit).ToList());
     }
     public Task<IReadOnlyList<NewsItem>> GetNeedingSummaryAsync(int limit, CancellationToken ct = default) =>
         Task.FromResult<IReadOnlyList<NewsItem>>(_news.Where(n => n.Summary is null).Take(limit).ToList());

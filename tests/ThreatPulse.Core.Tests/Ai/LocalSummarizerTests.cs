@@ -88,6 +88,6 @@ public class LocalSummarizerTests
     public async Task Server_error_throws()
     {
         var h = new StubHandler((_, _) => StubHandler.Json("{\"error\":\"boom\"}", System.Net.HttpStatusCode.InternalServerError));
-        await Assert.ThrowsAsync<HttpRequestException>(() => new LocalSummarizer(new FakeEngine(), new HttpClient(h)).SummarizeCveAsync(Cve()));
+        await Assert.ThrowsAsync<AiCallException>(() => new LocalSummarizer(new FakeEngine(), new HttpClient(h)).SummarizeCveAsync(Cve()));
     }
 }

@@ -91,6 +91,7 @@ public sealed partial class CloudProviderViewModel : ObservableObject
 
     private async Task TestAsync()
     {
+        if (ClaudeCode is not null) { await ClaudeCode.TestAsync(); return; } // the only billed check: runs on this button only
         if (NeedsKey && !string.IsNullOrWhiteSpace(ApiKey) && ApiKey.Trim() != _secrets.Get(_secretName)) Save();
         if (NeedsKey && !HasSavedKey) { _lastTestOk = false; _lastTestMessage = "Enter an API key first."; UpdateStatus(); return; }
         IsTesting = true; StatusKind = "busy"; StatusText = "Testing…";
@@ -106,6 +107,7 @@ public sealed partial class CloudProviderViewModel : ObservableObject
 
     private void UpdateStatus()
     {
+        if (ClaudeCode is not null) return;
         if (_lastTestOk is { } ok) { StatusKind = ok ? "ok" : "bad"; StatusText = _lastTestMessage ?? (ok ? "Connected" : "Failed"); return; }
         if (NeedsKey) { StatusKind = HasSavedKey ? "saved" : "off"; StatusText = HasSavedKey ? "Key saved. Press Test to check it." : "No key yet."; }
         else { StatusKind = "off"; StatusText = "Press Test to check that Claude Code is installed and signed in."; }
@@ -194,7 +196,7 @@ public sealed partial class RoutingRowViewModel : ObservableObject
     public string Label { get; }
     public IReadOnlyList<ProviderOption> Options { get; }
     [ObservableProperty] private ProviderOption _selected;
-    partial void OnSelectedChanged(ProviderOption value) { if (value is not null) _set(Job, value.Kind); }
+    partial void OnSelectedChanged(ProviderOption value) { if (value is not null) _set(Job, value.Kind); OnPropertyChanged(nameof(ShowClaudeWarning)); }
 }
 
 public sealed partial class FeedToggleViewModel : ObservableObject
@@ -256,7 +258,7 @@ public sealed partial class SettingsViewModel : ViewModelBase
 
     public SettingsViewModel(SettingsService settings, ISecretStore secrets, IModelCatalog catalog, IHardwareProbe probe,
         ISummarizerRouter router, ModelDownloadService dl, IWatchlistRepository watch, IStartupRegistration startup, NotificationCenter center, INotifier notifier,
-        ICveRepository cves, AiHooks hooks, IFilePicker picker, IShell shell, UpdateService updates)
+        ICveRepository cves, AiHooks hooks, IFilePicker picker, IShell shell, UpdateService updates, IServiceProvider? services = null)
     {
         _notifier = notifier; _cves = cves; _hooks = hooks; _picker = picker; _shell = shell; Updates = updates;
         _settings = settings; _secrets = secrets; _catalog = catalog; _probe = probe; _router = router;
@@ -302,6 +304,7 @@ public sealed partial class SettingsViewModel : ViewModelBase
         _quietStart = s.QuietStart.ToTimeSpan(); _quietEnd = s.QuietEnd.ToTimeSpan(); _briefingTime = s.BriefingTime.ToTimeSpan();
         _startWithWindows = _startup.IsSupported ? _startup.IsEnabled() : s.StartWithWindows;
         _themeIndex = Array.IndexOf(ThemeOptions, s.Theme) is var i and >= 0 ? i : 0;
+        InitFeedsAndEmail(services);
         _loading = false;
     }
 
@@ -353,6 +356,7 @@ public sealed partial class SettingsViewModel : ViewModelBase
     public override async Task ActivateAsync()
     {
         RefreshModels();
+        _ = RefreshClaudeCodeAsync();
         await LoadWatchlistAsync();
         await LoadSuggestionsAsync();
     }
@@ -416,8 +420,9 @@ public sealed partial class SettingsViewModel : ViewModelBase
     {
         void Add(AiProviderKind k, string name, string desc, string model, string? url, bool needsKey = true) =>
             Providers.Add(new CloudProviderViewModel(k, name, desc, model, url, needsKey, _secrets, _settings.Current, Persist, _hooks.TestProvider, _shell, _center));
-        Add(AiProviderKind.ClaudeApi, "Claude (API key)", "Anthropic's Claude through your API key.", "claude-haiku-5-5", "https://platform.claude.com/settings/keys");
         Add(AiProviderKind.ClaudeCode, "Claude Code (installed CLI)", "Runs your installed Claude Code on your own login.", "", "https://claude.com/product/claude-code", needsKey: false);
+        AttachClaudeCodeTile(Providers[0]);
+        Add(AiProviderKind.ClaudeApi, "Claude (API key)", "Anthropic's Claude through your API key.", "claude-haiku-5-5", "https://platform.claude.com/settings/keys");
         // OpenAI-compatible providers: names, default models and key pages from the verified catalog in Core.
         var blurbs = new Dictionary<AiProviderKind, string>
         {

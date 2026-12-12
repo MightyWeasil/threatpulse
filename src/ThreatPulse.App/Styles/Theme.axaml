@@ -22,6 +22,7 @@
       <SolidColorBrush x:Key="ExploitedBgBrush" Color="#111827" />
       <SolidColorBrush x:Key="ExploitedFgBrush" Color="#FFFFFF" />
       <SolidColorBrush x:Key="RailBrush" Color="#FFFFFF" />
+      <SolidColorBrush x:Key="AlertMarkBrush" Color="#D92D20" />
     </ResourceDictionary>
     <ResourceDictionary x:Key="Dark">
       <SolidColorBrush x:Key="AppBgBrush" Color="#0E1218" />
@@ -40,6 +41,7 @@
       <SolidColorBrush x:Key="ExploitedBgBrush" Color="#F3F4F6" />
       <SolidColorBrush x:Key="ExploitedFgBrush" Color="#111827" />
       <SolidColorBrush x:Key="RailBrush" Color="#12171E" />
+      <SolidColorBrush x:Key="AlertMarkBrush" Color="#F04438" />
     </ResourceDictionary>
   </ResourceDictionary.ThemeDictionaries>
 

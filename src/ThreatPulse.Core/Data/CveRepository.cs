@@ -147,6 +147,16 @@ public sealed class CveRepository : ICveRepository
         return result;
     }
 
+    /// <summary>ORDER BY clause per sort; the last key is unique so LIMIT/OFFSET paging is stable.</summary>
+    internal static string OrderBy(FeedSort sort) => sort switch
+    {
+        FeedSort.Oldest => "Published ASC, CveId ASC",
+        FeedSort.Severity => "InKev DESC, (CvssScore IS NULL), CvssScore DESC, Published DESC, CveId DESC",
+        FeedSort.Epss => "(Epss IS NULL), Epss DESC, Published DESC, CveId DESC",
+        FeedSort.RecentlyUpdated => "LastModified DESC, CveId DESC",
+        _ => "Published DESC, CveId DESC",
+    };
+
     public async Task<IReadOnlyList<CveRecord>> QueryAsync(FeedQuery q, CancellationToken ct = default)
     {
         if (!q.IncludeCves) return [];
@@ -174,7 +184,7 @@ public sealed class CveRepository : ICveRepository
         p.Add("limit", q.Limit);
         p.Add("offset", q.Offset);
         var sql = $"SELECT {Cols} FROM cves" + (where.Count > 0 ? " WHERE " + string.Join(" AND ", where) : "")
-                  + " ORDER BY Published DESC, CveId DESC LIMIT @limit OFFSET @offset";
+                  + " ORDER BY " + OrderBy(q.Sort) + " LIMIT @limit OFFSET @offset";
         await using var c = _db.Open();
         return (await c.QueryAsync<CveRecord>(sql, p)).AsList();
     }

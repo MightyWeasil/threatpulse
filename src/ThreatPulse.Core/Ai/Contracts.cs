@@ -25,6 +25,8 @@ public interface ISummarizer
 {
     AiProviderKind Kind { get; }
     string DisplayName { get; }
+    /// <summary>What the UI shows as "Using: ..." for this backend, e.g. "Ollama · qwen3:0.6b" or "Claude Code".</summary>
+    string BackendLabel => DisplayName;
     /// <summary>True if the backend is configured and reachable right now.</summary>
     Task<bool> IsAvailableAsync(CancellationToken ct = default);
     Task<CveSummaryResult> SummarizeCveAsync(CveRecord cve, CancellationToken ct = default);

@@ -38,7 +38,7 @@ public sealed class ExternalEngine : ILocalEngine
     public string? ModelName { get; private set; }
     public event EventHandler<EngineState>? StateChanged;
 
-    private bool IsOllama => _settings.LocalEngineMode == LocalEngineMode.Ollama;
+    public bool IsOllama => _settings.LocalEngineMode == LocalEngineMode.Ollama;
 
     private void SetState(EngineState s)
     {

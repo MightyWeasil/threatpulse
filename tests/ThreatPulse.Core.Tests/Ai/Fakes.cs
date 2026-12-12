@@ -28,6 +28,8 @@ public sealed class FakeEngine : ILocalEngine
     public ModelInfo? LoadedModel { get; set; } = ModelCatalog.Tiny;
     public int EnsureCalls, Begins, Drained, Stops;
     public bool Paused;
+    public bool Ollama;
+    public bool IsOllama => Ollama;
     public string? Name;
     public string? ModelName => Name ?? LoadedModel?.Id;
     public void SetPaused(bool paused) => Paused = paused;

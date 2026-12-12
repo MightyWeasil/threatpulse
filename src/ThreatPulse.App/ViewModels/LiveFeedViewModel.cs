@@ -2,6 +2,7 @@ using System.Collections.ObjectModel;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using ThreatPulse.App.Services;
+using ThreatPulse.Core;
 using ThreatPulse.Core.Data;
 using ThreatPulse.Core.Models;
 
@@ -36,11 +37,33 @@ public sealed partial class LiveFeedViewModel : ViewModelBase
     private readonly AppController _controller;
     private readonly IShell _shell;
     private readonly ISyncService _syncSvc;
+    private readonly AlertInbox? _inbox;
     private CancellationTokenSource? _debounce;
     private bool _initialized;
+    private readonly AppSettings _appSettings;
+    private readonly SettingsService _settingsStore;
 
-    public LiveFeedViewModel(ICveRepository cves, INewsRepository news, AppController controller, IShell shell, ISyncService sync)
+    private static readonly FeedSort[] SortValues = [FeedSort.Newest, FeedSort.Oldest, FeedSort.Severity, FeedSort.Epss, FeedSort.RecentlyUpdated];
+    public string[] SortOptions { get; } = ["Newest first", "Oldest first", "Most severe", "Highest EPSS", "Recently updated"];
+    [ObservableProperty] private int _sortIndex;
+    public FeedSort Sort => SortValues[Math.Clamp(SortIndex, 0, SortValues.Length - 1)];
+    /// <summary>News only supports Newest/Oldest; other CVE sorts fall back to newest for the news pane.</summary>
+    public bool HasNewsSortNote => Sort is not (FeedSort.Newest or FeedSort.Oldest);
+    public bool ShowNewsNoteOnly => HasNewsSortNote && !IsSplit;
+    public string NewsSortNote => "Sort applies to CVEs only; news is newest first.";
+    partial void OnSortIndexChanged(int value)
     {
+        OnPropertyChanged(nameof(HasNewsSortNote)); OnPropertyChanged(nameof(ShowNewsNoteOnly));
+        if (_appSettings.FeedSort != Sort) { _appSettings.FeedSort = Sort; _settingsStore.Save(); }
+        Schedule(cves: true, news: true);
+    }
+
+    public LiveFeedViewModel(ICveRepository cves, INewsRepository news, AppController controller, IShell shell, ISyncService sync, AppSettings settings, SettingsService settingsStore, AlertInbox? inbox = null)
+    {
+        _inbox = inbox;
+        if (inbox is not null) inbox.Changed += () => Avalonia.Threading.Dispatcher.UIThread.Post(RefreshAlertMarkers);
+        _appSettings = settings; _settingsStore = settingsStore;
+        _sortIndex = Math.Max(0, Array.FindIndex(SortValues, v => v == settings.FeedSort));
         _cves = cves; _news = news; _controller = controller; _shell = shell; _syncSvc = sync;
         SeverityChoices = new[] { Severity.Critical, Severity.High, Severity.Medium, Severity.Low, Severity.None }
             .Select(v => new SeverityOptionViewModel(v)).ToList();
@@ -86,7 +109,7 @@ public sealed partial class LiveFeedViewModel : ViewModelBase
     partial void OnTypeIndexChanged(int value)
     {
         OnPropertyChanged(nameof(ShowCves)); OnPropertyChanged(nameof(ShowNews));
-        OnPropertyChanged(nameof(IsSplit)); OnPropertyChanged(nameof(CveFiltersEnabled)); OnPropertyChanged(nameof(CountText));
+        OnPropertyChanged(nameof(IsSplit)); OnPropertyChanged(nameof(ShowNewsNoteOnly)); OnPropertyChanged(nameof(CveFiltersEnabled)); OnPropertyChanged(nameof(CountText));
         // Load a pane the first time it becomes visible.
         if (_initialized)
         {
@@ -198,13 +221,17 @@ public sealed partial class LiveFeedViewModel : ViewModelBase
             ExploitedOnly: cves && ExploitedOnly,
             Vendor: string.IsNullOrWhiteSpace(Vendor) ? null : Vendor.Trim(),
             Search: string.IsNullOrWhiteSpace(Search) ? null : Search.Trim(),
-            Since: since, Limit: limit, Offset: offset);
+            Since: since, Limit: limit, Offset: offset, Sort: Sort);
     }
 
     private async Task<IReadOnlyList<FeedItemViewModel>> FetchCvesAsync(int offset, int limit, CancellationToken ct)
     {
         var rows = await _cves.QueryAsync(BuildQuery(true, offset, limit), ct);
-        return rows.Select(c => (FeedItemViewModel)new CveItemViewModel(c) { OpenCommand = new RelayCommand(() => _controller.OpenCve(c.CveId)) }).ToList();
+        return rows.Select(c => (FeedItemViewModel)new CveItemViewModel(c)
+        {
+            OpenCommand = new RelayCommand(() => _controller.OpenCve(c.CveId)),
+            HasAlertMarker = _inbox?.HasUnreadFor(c.CveId) == true,
+        }).ToList();
     }
 
     private async Task<IReadOnlyList<FeedItemViewModel>> FetchNewsAsync(int offset, int limit, CancellationToken ct)
@@ -219,6 +246,12 @@ public sealed partial class LiveFeedViewModel : ViewModelBase
                 foreach (var i in NewsPane.Items.OfType<NewsEntryViewModel>().Where(x => x.News == n)) i.IsUnread = false;
             }),
         }).ToList();
+    }
+
+    private void RefreshAlertMarkers()
+    {
+        if (_inbox is null) return;
+        foreach (var i in CvePane.Items.OfType<CveItemViewModel>()) i.HasAlertMarker = _inbox.HasUnreadFor(i.CveId);
     }
 
     private void OnReadChanged(string cveId, bool read)

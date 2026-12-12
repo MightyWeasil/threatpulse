@@ -119,7 +119,7 @@ public sealed class NewsRepository : INewsRepository
         p.Add("limit", q.Limit);
         p.Add("offset", q.Offset);
         var sql = "SELECT * FROM news" + (where.Count > 0 ? " WHERE " + string.Join(" AND ", where) : "")
-                  + " ORDER BY Published DESC, Id DESC LIMIT @limit OFFSET @offset";
+                  + (q.Sort == FeedSort.Oldest ? " ORDER BY Published ASC, Id ASC" : " ORDER BY Published DESC, Id DESC") + " LIMIT @limit OFFSET @offset";
         await using var c = _db.Open();
         return await HydrateAsync(c, await c.QueryAsync<Row>(sql, p));
     }

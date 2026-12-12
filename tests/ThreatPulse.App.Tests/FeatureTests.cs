@@ -339,11 +339,11 @@ public class FeatureTests
         await using var sp = Build(settings);
         var vm = sp.GetRequiredService<SettingsViewModel>();
         var secrets = sp.GetRequiredService<ISecretStore>();
-        Assert.Equal([AiProviderKind.ClaudeApi, AiProviderKind.ClaudeCode, AiProviderKind.OpenAI, AiProviderKind.DeepSeek, AiProviderKind.Gemini, AiProviderKind.Mistral, AiProviderKind.OpenRouter],
+        Assert.Equal([AiProviderKind.ClaudeCode, AiProviderKind.ClaudeApi, AiProviderKind.OpenAI, AiProviderKind.DeepSeek, AiProviderKind.Gemini, AiProviderKind.Mistral, AiProviderKind.OpenRouter],
             vm.Providers.Select(p => p.Kind));
         Assert.All(vm.Routing, r => Assert.Equal(8, r.Options.Count));   // Local + 7 providers
 
-        var claude = vm.Providers[0];
+        var claude = vm.Providers[1];
         claude.ApiKey = " sk-ant-1 "; claude.SaveCommand.Execute(null);
         Assert.Equal("sk-ant-1", secrets.Get(SecretNames.ClaudeApiKey));
         var openai = vm.Providers[2];
@@ -503,5 +503,156 @@ public class FeatureTests
         var svc = new UpdateService(ss, new NotificationCenter(new AppController()));   // default factory = Velopack
         Assert.Equal(UpdateState.Disabled, svc.State);
         Assert.Contains("installed", svc.StatusText);
+    }
+
+    // ---- Claude Code tile ---------------------------------------------------------------------
+
+    private sealed class FakeShell : IShell
+    {
+        public string? Copied;
+        public Task OpenUrlAsync(string url) => Task.CompletedTask;
+        public Task CopyTextAsync(string text) { Copied = text; return Task.CompletedTask; }
+        public void ShowMainWindow() { }
+        public bool IsMainWindowActive => true;
+    }
+
+    private sealed class FakeClaude
+    {
+        public string? Path;                       // null = not installed
+        public bool SignedIn;
+        public int Runs, PromptRuns;
+        public ClaudeCodeProbe Probe => new(() => Path, (exe, args, _, _) =>
+        {
+            Runs++;
+            if (args.Contains("--version")) return Task.FromResult(new CommandResult(0, "2.1.4 (Claude Code)\n", ""));
+            PromptRuns++;
+            return Task.FromResult(SignedIn
+                ? new CommandResult(0, "{\"type\":\"result\",\"is_error\":false,\"result\":\"OK\"}", "")
+                : new CommandResult(1, "{\"is_error\":true,\"result\":\"Not logged in. Run claude to sign in.\"}", ""));
+        });
+    }
+
+    [AvaloniaFact]
+    public async Task Claude_code_tile_status_lines_come_from_real_checks_and_billed_check_runs_only_on_test()
+    {
+        var fake = new FakeClaude();
+        var tile = new ClaudeCodeTileViewModel(fake.Probe, new ClaudeCodeInstaller(_ => true, isWindows: true), new FakeShell());
+        await tile.RefreshAsync();
+        Assert.Equal("Not installed", tile.StatusLine); Assert.True(tile.IsNotInstalled);
+
+        fake.Path = @"C:\Users\me\.local\bin\claude.exe";
+        await tile.RefreshAsync();
+        Assert.Equal("Installed (version 2.1.4), sign-in not checked yet", tile.StatusLine);
+        Assert.Equal(0, fake.PromptRuns);                                 // detection never makes a billed request
+
+        await tile.TestAsync();
+        Assert.Equal("Installed, not signed in", tile.StatusLine); Assert.Equal("bad", tile.StatusKind);
+        Assert.Equal(1, fake.PromptRuns);
+
+        fake.SignedIn = true;
+        await tile.TestAsync();
+        Assert.Equal("Ready (version 2.1.4)", tile.StatusLine); Assert.Equal("ok", tile.StatusKind);
+        Assert.Equal(2, fake.PromptRuns);
+        await tile.RefreshAsync();                                         // a free re-check keeps the known result
+        Assert.Equal("Ready (version 2.1.4)", tile.StatusLine);
+        Assert.Equal(2, fake.PromptRuns);
+    }
+
+    [AvaloniaFact]
+    public async Task Claude_code_install_opens_visible_powershell_copy_command_sign_in_and_watch()
+    {
+        var started = new List<System.Diagnostics.ProcessStartInfo>();
+        var fake = new FakeClaude();
+        var shell = new FakeShell();
+        var tile = new ClaudeCodeTileViewModel(fake.Probe, new ClaudeCodeInstaller(p => { started.Add(p); return true; }, isWindows: true), shell)
+        { WatchInterval = TimeSpan.FromMilliseconds(20), WatchDuration = TimeSpan.FromSeconds(3) };
+
+        tile.InstallCommand.Execute(null);
+        var psi = Assert.Single(started);
+        Assert.Equal("powershell.exe", psi.FileName);
+        Assert.True(psi.UseShellExecute);                                  // own, visible console window
+        Assert.Equal("-NoExit -ExecutionPolicy Bypass -Command \"irm https://claude.ai/install.ps1 | iex; Write-Host ''; Write-Host 'Done. Type: claude   to sign in, then close this window.'\"", psi.Arguments);
+        await Task.Delay(100);
+        Assert.True(tile.IsWatching);
+        fake.Path = @"C:\Users\me\.local\bin\claude.exe";             // the installer finishes
+        await WaitAsync(() => !tile.IsWatching && tile.IsInstalled, 3000);
+        Assert.True(tile.IsInstalled); Assert.Equal(0, fake.PromptRuns);
+
+        await tile.CopyCommandCommand.ExecuteAsync(null);
+        Assert.Equal("irm https://claude.ai/install.ps1 | iex", shell.Copied);
+
+        tile.SignInCommand.Execute(null);
+        Assert.Equal(2, started.Count);
+        Assert.Equal("-NoExit -ExecutionPolicy Bypass -Command \"& 'C:\\Users\\me\\.local\\bin\\claude.exe'\"", started[1].Arguments);
+        Assert.True(started[1].UseShellExecute);
+    }
+
+    [AvaloniaFact]
+    public async Task Claude_code_install_watch_gives_up_after_the_duration_and_non_windows_does_not_start_anything()
+    {
+        var fake = new FakeClaude();
+        var started = 0;
+        var tile = new ClaudeCodeTileViewModel(fake.Probe, new ClaudeCodeInstaller(_ => { started++; return true; }, isWindows: true), new FakeShell())
+        { WatchInterval = TimeSpan.FromMilliseconds(10), WatchDuration = TimeSpan.FromMilliseconds(60) };
+        tile.InstallCommand.Execute(null);
+        await WaitAsync(() => !tile.IsWatching, 3000);
+        Assert.False(tile.IsInstalled);
+        Assert.Contains("not found yet", tile.ActionMessage);
+
+        var linux = new ClaudeCodeInstaller(_ => { started++; return true; }, isWindows: false);
+        Assert.NotNull(linux.StartInstall());
+        Assert.Equal(1, started);
+    }
+
+    [AvaloniaFact]
+    public async Task Claude_code_is_first_and_routing_warns_for_cve_and_news_only()
+    {
+        await using var sp = Build();
+        var vm = sp.GetRequiredService<SettingsViewModel>();
+        Assert.Equal(AiProviderKind.ClaudeCode, vm.Providers[0].Kind);
+        Assert.NotNull(vm.Providers[0].ClaudeCode);
+        Assert.Contains("Uses your own Claude plan", vm.Providers[0].ClaudeCode!.DisclaimerText);
+        var claude = vm.Routing[0].Options.First(o => o.Kind == AiProviderKind.ClaudeCode);
+        foreach (var row in vm.Routing)
+        {
+            Assert.False(row.ShowClaudeWarning);
+            row.Selected = claude;
+            Assert.Equal(row.Job is AiJob.CveSummary or AiJob.NewsSummary, row.ShowClaudeWarning);
+        }
+        Assert.Contains("dozens of requests per refresh", vm.Routing[0].ClaudeWarningText);
+    }
+
+    private sealed class FailingRouter(Exception ex) : ISummarizerRouter
+    {
+        public ISummarizer For(AiJob job) => new FakeBackend();
+        public Task<T> RunAsync<T>(AiJob job, Func<ISummarizer, Task<T>> work, CancellationToken ct = default) => throw ex;
+        private sealed class FakeBackend : ISummarizer
+        {
+            public AiProviderKind Kind => AiProviderKind.Local;
+            public string DisplayName => "x";
+            public string BackendLabel => "Ollama · qwen-uncensored-iq2";
+            public Task<bool> IsAvailableAsync(CancellationToken ct = default) => Task.FromResult(true);
+            public Task<CveSummaryResult> SummarizeCveAsync(CveRecord cve, CancellationToken ct = default) => throw new NotSupportedException();
+            public Task<NewsSummaryResult> SummarizeNewsAsync(NewsItem item, CancellationToken ct = default) => throw new NotSupportedException();
+            public Task<string> WriteBriefingAsync(IReadOnlyList<CveRecord> c, IReadOnlyList<NewsItem> n, DateOnly d, CancellationToken ct = default) => throw new NotSupportedException();
+            public Task<string> AskAsync(CveRecord c, IReadOnlyList<NewsItem> r, string q, CancellationToken ct = default) => throw new NotSupportedException();
+        }
+    }
+
+    [AvaloniaFact]
+    public async Task Summarise_now_shows_backend_and_a_readable_error_with_copyable_details()
+    {
+        await using var sp = Build();
+        var shell = new FakeShell();
+        var err = new AiCallException("The model only produced hidden reasoning and no answer. Try a non-thinking model or a larger quantisation.", "qwen-uncensored-iq2:latest", "Ollama", 200, "{\"message\":{\"thinking\":\"hmm\"}}");
+        var d = ActivatorUtilities.CreateInstance<CveDetailViewModel>(sp, "CVE-2026-29990", (Action)(() => { }), (ISummarizerRouter)new FailingRouter(err), (IShell)shell);
+        await d.ActivateAsync();
+        Assert.Equal("Using: Ollama · qwen-uncensored-iq2", d.UsingText);
+        await d.SummarizeNowCommand.ExecuteAsync(null);
+        Assert.Contains("hidden reasoning", d.SummaryError);
+        Assert.True(d.HasSummaryErrorDetails);
+        await d.CopySummaryErrorDetailsCommand.ExecuteAsync(null);
+        Assert.Contains("qwen-uncensored-iq2:latest", shell.Copied);
+        Assert.Contains("HTTP status: 200", shell.Copied);
     }
 }

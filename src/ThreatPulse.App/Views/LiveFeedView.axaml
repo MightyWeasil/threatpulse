@@ -9,9 +9,10 @@
     <DataTemplate DataType="vm:CveItemViewModel">
       <Button Classes="cardbtn" Command="{Binding OpenCommand}" AutomationProperties.Name="{Binding CveId}">
         <Border Classes="card" Padding="0" ClipToBounds="True">
-          <Grid ColumnDefinitions="4,*">
-            <Border Background="{DynamicResource ExploitedBgBrush}" IsVisible="{Binding InKev}" />
-            <Grid Grid.Column="1" ColumnDefinitions="28,*" Margin="0,12,16,12">
+          <Grid ColumnDefinitions="Auto,4,*">
+            <Border Width="5" Background="{DynamicResource AlertMarkBrush}" IsVisible="{Binding HasAlertMarker}" ToolTip.Tip="New alert for this CVE. Open it to clear the marker." />
+            <Border Grid.Column="1" Background="{DynamicResource ExploitedBgBrush}" IsVisible="{Binding InKev}" />
+            <Grid Grid.Column="2" ColumnDefinitions="28,*" Margin="0,12,16,12">
               <Ellipse Width="8" Height="8" Fill="{DynamicResource AccentBrush}" IsVisible="{Binding IsUnread}" VerticalAlignment="Top" HorizontalAlignment="Center" Margin="0,5,0,0" />
               <StackPanel Grid.Column="1" Spacing="6">
                 <Grid ColumnDefinitions="*,Auto">
@@ -124,6 +125,10 @@
         </ToggleButton>
         <TextBox Text="{Binding Vendor}" Watermark="Filter by vendor" AutomationProperties.Name="Filter by vendor" Width="170" Margin="0,0,12,8" VerticalAlignment="Center" ToolTip.Tip="{DynamicResource Glossary.FilterVendor}" />
         <ListBox Classes="seg" ItemsSource="{Binding RangeOptions}" SelectedIndex="{Binding RangeIndex}" Margin="0,0,12,8" VerticalAlignment="Center" ToolTip.Tip="{DynamicResource Glossary.FilterRange}" />
+        <StackPanel Orientation="Horizontal" Spacing="8" Margin="0,0,12,8" VerticalAlignment="Center" ToolTip.Tip="{DynamicResource Glossary.FilterSort}">
+          <TextBlock Text="Sort:" Classes="muted" VerticalAlignment="Center" />
+          <ComboBox Name="SortBox" ItemsSource="{Binding SortOptions}" SelectedIndex="{Binding SortIndex}" MinWidth="150" MinHeight="32" AutomationProperties.Name="Sort order" />
+        </StackPanel>
         <TextBlock Text="{Binding CountText}" Classes="muted caption" VerticalAlignment="Center" Margin="4,0,0,8" />
       </WrapPanel>
     </Border>
@@ -158,7 +163,11 @@
         <StackPanel Orientation="Horizontal" Spacing="8">
           <PathIcon Data="{StaticResource IconFeed}" Width="13" Height="13" Foreground="{DynamicResource TextSecondaryBrush}" />
           <TextBlock Text="{Binding NewsPane.Header}" FontWeight="SemiBold" FontSize="13" Classes="secondary" VerticalAlignment="Center" />
+          <TextBlock Text="{Binding NewsSortNote}" IsVisible="{Binding HasNewsSortNote}" Classes="muted caption" VerticalAlignment="Center" />
         </StackPanel>
+      </Border>
+      <Border DockPanel.Dock="Top" IsVisible="{Binding ShowNewsNoteOnly}" Padding="24,10,24,0">
+        <TextBlock Text="{Binding NewsSortNote}" Classes="muted caption" />
       </Border>
       <Panel>
         <ListBox Name="NewsList" Classes="plain" ItemsSource="{Binding NewsPane.Items}" Padding="24,10,24,12"

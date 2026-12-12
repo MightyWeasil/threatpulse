@@ -1,0 +1,28 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:ThreatPulse.App.ViewModels"
+             x:Class="ThreatPulse.App.Views.Settings.GeneralSection"
+             x:DataType="vm:SettingsViewModel">
+  <UserControl.Styles>
+    <Style Selector="TextBlock.label"><Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}" /><Setter Property="VerticalAlignment" Value="Center" /></Style>
+    <Style Selector="Border.card > StackPanel > Grid.row"><Setter Property="MinHeight" Value="36" /></Style>
+  </UserControl.Styles>
+  <ScrollViewer HorizontalScrollBarVisibility="Disabled">
+    <StackPanel Margin="24,20,24,32" MaxWidth="900" HorizontalAlignment="Stretch" Spacing="16">
+      <Border Classes="card">
+        <StackPanel Spacing="14">
+          <TextBlock Text="General" Classes="h2" />
+          <Grid ColumnDefinitions="200,Auto,*" ColumnSpacing="12" Classes="row" IsVisible="{Binding StartupSupported}">
+            <TextBlock Text="Start with Windows" Classes="label" ToolTip.Tip="{DynamicResource Glossary.StartWithWindows}" />
+            <ToggleSwitch Grid.Column="1" IsChecked="{Binding StartWithWindows}" OnContent="" OffContent="" />
+            <TextBlock Grid.Column="2" Text="ThreatPulse runs quietly in the tray." Classes="muted caption" VerticalAlignment="Center" />
+          </Grid>
+          <Grid ColumnDefinitions="200,Auto" Classes="row">
+            <TextBlock Text="Theme" Classes="label" ToolTip.Tip="{DynamicResource Glossary.Theme}" />
+            <ListBox Grid.Column="1" Classes="seg" ItemsSource="{Binding ThemeOptions}" SelectedIndex="{Binding ThemeIndex}" />
+          </Grid>
+        </StackPanel>
+      </Border>
+    </StackPanel>
+  </ScrollViewer>
+</UserControl>

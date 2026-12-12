@@ -184,6 +184,8 @@ public static partial class Prompts
         var t = ThinkRegex().Replace(text, "");
         var idx = t.IndexOf("</think>", StringComparison.OrdinalIgnoreCase);
         if (idx >= 0) t = t[(idx + 8)..];
+        var open = t.IndexOf("<think>", StringComparison.OrdinalIgnoreCase); // unclosed: the budget ran out while thinking
+        if (open >= 0) t = t[..open];
         return t.Trim();
     }
 
@@ -212,28 +214,113 @@ public static partial class Prompts
         (v ?? []).Select(x => Regex.Replace(x ?? "", @"[^\p{L}\p{N} ._&+-]", "").Trim().ToLowerInvariant())
             .Where(x => x.Length is > 0 and <= 60).Distinct().Take(6).ToList();
 
-    /// <summary>Find the first balanced {...} in text and parse it; null if none.</summary>
+    /// <summary>
+    /// Find the first balanced {...} in text and parse it, tolerating what small models produce: markdown fences, text around the object,
+    /// trailing commas and single-quoted strings/keys. Null if no object can be recovered.
+    /// </summary>
     public static JsonObject? ExtractJsonObject(string? text)
     {
         if (string.IsNullOrEmpty(text)) return null;
         var t = StripThinking(text);
         for (var start = t.IndexOf('{'); start >= 0; start = t.IndexOf('{', start + 1))
         {
-            var depth = 0; var inStr = false; var esc = false;
-            for (var i = start; i < t.Length; i++)
-            {
-                var ch = t[i];
-                if (inStr) { if (esc) esc = false; else if (ch == '\\') esc = true; else if (ch == '"') inStr = false; continue; }
-                if (ch == '"') inStr = true;
-                else if (ch == '{') depth++;
-                else if (ch == '}' && --depth == 0)
-                {
-                    try { if (JsonNode.Parse(t[start..(i + 1)]) is JsonObject o) return o; } catch (JsonException) { }
-                    break;
-                }
-            }
+            var end = FindObjectEnd(t, start);
+            if (end < 0) continue;
+            var candidate = t[start..(end + 1)];
+            if (TryParseObject(candidate) is { } o) return o;
+            if (TryParseObject(RepairJson(candidate)) is { } r) return r;
         }
         return null;
+    }
+
+    private static JsonObject? TryParseObject(string s)
+    {
+        try { return JsonNode.Parse(s) as JsonObject; } catch (JsonException) { return null; }
+    }
+
+    /// <summary>Index of the "}" closing the object that starts at <paramref name="start"/> (strings may use " or '), or -1.</summary>
+    private static int FindObjectEnd(string t, int start)
+    {
+        var depth = 0; var quote = '\0'; var esc = false; var prev = '{';
+        for (var i = start; i < t.Length; i++)
+        {
+            var ch = t[i];
+            if (quote != '\0')
+            {
+                if (esc) esc = false; else if (ch == '\\') esc = true; else if (ch == quote) { quote = '\0'; prev = ch; }
+                continue;
+            }
+            if (ch == '"' || (ch == '\'' && prev is '{' or ',' or ':' or '[')) { quote = ch; continue; }
+            if (ch == '{') depth++;
+            else if (ch == '}' && --depth == 0) return i;
+            if (!char.IsWhiteSpace(ch)) prev = ch;
+        }
+        return -1;
+    }
+
+    /// <summary>Single-quoted strings to double-quoted, trailing commas removed, bare keys quoted. Best effort.</summary>
+    internal static string RepairJson(string s)
+    {
+        var sb = new StringBuilder(s.Length + 8);
+        var quote = '\0'; var esc = false; var prev = '\0';
+        for (var i = 0; i < s.Length; i++)
+        {
+            var ch = s[i];
+            if (quote != '\0')
+            {
+                if (esc) { esc = false; if (ch == '\'') sb.Length--; sb.Append(ch); continue; }
+                if (ch == '\\') { esc = true; sb.Append(ch); continue; }
+                if (ch == quote) { quote = '\0'; sb.Append('"'); prev = '"'; continue; }
+                if (ch == '"') { sb.Append("\\\""); continue; }           // a double quote inside a single-quoted string
+                if (ch == '\n') { sb.Append("\\n"); continue; }
+                if (ch == '\r') continue;
+                if (ch == '\t') { sb.Append("\\t"); continue; }
+                sb.Append(ch); continue;
+            }
+            if (ch == '"' || ch == '\'') { quote = ch; sb.Append('"'); continue; }
+            if (ch is '}' or ']')
+            {
+                var j = sb.Length - 1;
+                while (j >= 0 && char.IsWhiteSpace(sb[j])) j--;
+                if (j >= 0 && sb[j] == ',') sb.Remove(j, 1);
+            }
+            if ((char.IsLetter(ch) || ch == '_') && prev is '{' or ',')
+            {
+                var k = i; while (k < s.Length && (char.IsLetterOrDigit(s[k]) || s[k] == '_')) k++;
+                var m = k; while (m < s.Length && char.IsWhiteSpace(s[m])) m++;
+                if (m < s.Length && s[m] == ':') { sb.Append('"').Append(s, i, k - i).Append('"'); i = k - 1; prev = '"'; continue; }
+            }
+            sb.Append(ch);
+            if (!char.IsWhiteSpace(ch)) prev = ch;
+        }
+        return sb.ToString();
+    }
+
+    [GeneratedRegex("\"summary\"\\s*:\\s*\"((?:[^\"\\\\]|\\\\.)*)", RegexOptions.Singleline | RegexOptions.IgnoreCase)]
+    private static partial Regex LooseSummaryRegex();
+
+    /// <summary>
+    /// The summary text from a model answer: the "summary" field of the parsed object, else a loosely matched "summary": "..." (truncated JSON),
+    /// else the first string value of the object, else the plain text itself (markdown fences removed).
+    /// </summary>
+    public static string SummaryFrom(JsonObject? obj, string? raw)
+    {
+        if (obj?["summary"] is JsonValue v && v.TryGetValue<string>(out var s) && !string.IsNullOrWhiteSpace(s)) return s;
+        var text = StripThinking(raw);
+        if (LooseSummaryRegex().Match(text) is { Success: true } m)
+        {
+            try { return JsonSerializer.Deserialize<string>("\"" + m.Groups[1].Value + "\"") ?? ""; }
+            catch (JsonException) { return m.Groups[1].Value; }
+        }
+        if (obj is not null)
+        {
+            foreach (var kv in obj)
+                if (kv.Value is JsonValue sv && sv.TryGetValue<string>(out var str) && !string.IsNullOrWhiteSpace(str) && str.Length > 20) return str;
+            return "";
+        }
+        text = Regex.Replace(text, @"^```[a-zA-Z]*\s*|\s*```$", "").Trim();
+        // Unparseable JSON-looking text is not a summary.
+        return text.TrimStart().StartsWith('{') || text.TrimStart().StartsWith('[') ? "" : text;
     }
 
     public static IEnumerable<string> StringArray(JsonObject o, string name) =>

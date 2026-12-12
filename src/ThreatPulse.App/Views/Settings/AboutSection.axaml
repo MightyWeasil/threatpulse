@@ -1,0 +1,56 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:ThreatPulse.App.ViewModels"
+             x:Class="ThreatPulse.App.Views.Settings.AboutSection"
+             x:DataType="vm:SettingsViewModel">
+  <UserControl.Styles>
+    <Style Selector="TextBlock.label"><Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}" /><Setter Property="VerticalAlignment" Value="Center" /></Style>
+    <Style Selector="Border.card > StackPanel > Grid.row"><Setter Property="MinHeight" Value="36" /></Style>
+  </UserControl.Styles>
+  <ScrollViewer HorizontalScrollBarVisibility="Disabled">
+    <StackPanel Margin="24,20,24,32" MaxWidth="900" HorizontalAlignment="Stretch" Spacing="16">
+      <Border Classes="card">
+        <StackPanel Spacing="14">
+          <TextBlock Text="About ThreatPulse" Classes="h2" />
+          <TextBlock Text="Tracks new CVEs, actively exploited vulnerabilities and security news, and explains them in plain language. Runs on your PC." Classes="muted" TextWrapping="Wrap" />
+          <TextBlock Text="Updates" Classes="h3" Margin="0,4,0,0" />
+          <Grid ColumnDefinitions="200,Auto,*" ColumnSpacing="12" Classes="row">
+            <TextBlock Text="Current version" Classes="label" />
+            <TextBlock Grid.Column="1" Text="{Binding VersionText}" FontWeight="SemiBold" VerticalAlignment="Center" />
+            <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right">
+              <Button Classes="btn primary" Command="{Binding RestartToUpdateCommand}" IsVisible="{Binding IsUpdateReady}" Content="Restart to update" AutomationProperties.Name="Restart to update" />
+              <Button Classes="btn" Command="{Binding CheckUpdatesCommand}" IsEnabled="{Binding CanCheckUpdates}" Content="Check for updates" AutomationProperties.Name="Check for updates" />
+            </StackPanel>
+          </Grid>
+          <TextBlock Text="{Binding UpdateStatusText}" Classes="muted caption" TextWrapping="Wrap" Margin="212,0,0,0" />
+          <Grid ColumnDefinitions="200,*" ColumnSpacing="12" Classes="row">
+            <TextBlock Text="Releases on GitHub" Classes="label" ToolTip.Tip="{DynamicResource Glossary.UpdateRepo}" />
+            <TextBox Grid.Column="1" Text="{Binding UpdateRepoUrl}" Watermark="https://github.com/your-name/threatpulse" AutomationProperties.Name="GitHub repository URL for updates" />
+          </Grid>
+          <Grid ColumnDefinitions="200,Auto,*" ColumnSpacing="12" Classes="row">
+            <TextBlock Text="Check automatically" Classes="label" ToolTip.Tip="{DynamicResource Glossary.AutoUpdate}" />
+            <ToggleSwitch Grid.Column="1" IsChecked="{Binding AutoCheckUpdates}" OnContent="" OffContent="" />
+            <TextBlock Grid.Column="2" Text="About a minute after start, then once a day." Classes="muted caption" VerticalAlignment="Center" />
+          </Grid>
+          <Border Height="1" Background="{DynamicResource BorderSoftBrush}" />
+          <TextBlock Text="Links" Classes="h3" />
+          <ItemsControl ItemsSource="{Binding AboutLinks}">
+            <ItemsControl.ItemTemplate>
+              <DataTemplate x:DataType="vm:AboutLink">
+                <Grid ColumnDefinitions="200,*" ColumnSpacing="12" MinHeight="32">
+                  <TextBlock Text="{Binding Label}" Classes="label" />
+                  <Button Grid.Column="1" Classes="btn link" HorizontalAlignment="Left" Command="{Binding $parent[ItemsControl].((vm:SettingsViewModel)DataContext).OpenAboutLinkCommand}" CommandParameter="{Binding Url}" AutomationProperties.Name="{Binding Label}">
+                    <StackPanel Orientation="Horizontal" Spacing="6"><TextBlock Text="{Binding Url}" /><PathIcon Data="{StaticResource IconExternal}" Width="11" Height="11" /></StackPanel>
+                  </Button>
+                </Grid>
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+          <Border Height="1" Background="{DynamicResource BorderSoftBrush}" />
+          <TextBlock Text="Licences and notices" Classes="h3" />
+          <TextBlock Text="{Binding NoticeText}" Classes="muted caption" TextWrapping="Wrap" />
+        </StackPanel>
+      </Border>
+    </StackPanel>
+  </ScrollViewer>
+</UserControl>

@@ -1,0 +1,104 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:ThreatPulse.App.ViewModels"
+             x:Class="ThreatPulse.App.Views.Settings.CloudAiSection"
+             x:DataType="vm:SettingsViewModel">
+  <UserControl.Styles>
+    <Style Selector="TextBlock.label"><Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}" /><Setter Property="VerticalAlignment" Value="Center" /></Style>
+    <Style Selector="Border.card > StackPanel > Grid.row"><Setter Property="MinHeight" Value="36" /></Style>
+  </UserControl.Styles>
+  <UserControl.DataTemplates>
+    <DataTemplate DataType="vm:ClaudeCodeTileViewModel">
+      <StackPanel Spacing="8">
+        <TextBlock Text="{Binding StatusLine}" FontWeight="SemiBold" TextWrapping="Wrap" AutomationProperties.Name="Claude Code status" />
+        <TextBlock Text="{Binding DetailLine}" Classes="muted caption" TextWrapping="Wrap" />
+        <WrapPanel Orientation="Horizontal">
+          <Button Classes="btn primary" Command="{Binding InstallCommand}" IsVisible="{Binding IsNotInstalled}" Margin="0,0,8,6" AutomationProperties.Name="Install Claude Code">
+            <StackPanel Orientation="Horizontal" Spacing="6"><PathIcon Data="{StaticResource IconDownload}" Width="12" Height="12" /><TextBlock Text="Install Claude Code" /></StackPanel>
+          </Button>
+          <Button Classes="btn" Command="{Binding CopyCommandCommand}" IsVisible="{Binding IsNotInstalled}" Margin="0,0,8,6" AutomationProperties.Name="Copy install command" ToolTip.Tip="{Binding InstallCommandText}">
+            <StackPanel Orientation="Horizontal" Spacing="6"><PathIcon Data="{StaticResource IconCopy}" Width="12" Height="12" /><TextBlock Text="Copy command" /></StackPanel>
+          </Button>
+          <Button Classes="btn" Command="{Binding SignInCommand}" IsVisible="{Binding IsInstalled}" Margin="0,0,8,6" Content="Sign in" AutomationProperties.Name="Sign in to Claude Code" />
+          <Button Classes="btn" Command="{Binding TestCommand}" IsEnabled="{Binding !IsBusy}" IsVisible="{Binding IsInstalled}" Margin="0,0,8,6" Content="Test" AutomationProperties.Name="Test Claude Code" ToolTip.Tip="Sends one small request, which counts toward your Claude plan." />
+          <Button Classes="btn" Command="{Binding CheckAgainCommand}" IsEnabled="{Binding !IsBusy}" Margin="0,0,8,6" Content="Check again" AutomationProperties.Name="Check again" />
+        </WrapPanel>
+        <TextBlock Text="{Binding ActionMessage}" Classes="secondary caption" TextWrapping="Wrap" IsVisible="{Binding HasActionMessage}" />
+        <Border BorderBrush="{DynamicResource BorderSoftBrush}" BorderThickness="0,1,0,0" Padding="0,8,0,0">
+          <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8">
+            <PathIcon Data="{StaticResource IconInfo}" Width="14" Height="14" Foreground="{DynamicResource TextMutedBrush}" VerticalAlignment="Top" Margin="0,2,0,0" />
+            <TextBlock Grid.Column="1" Text="{Binding DisclaimerText}" Classes="muted caption" TextWrapping="Wrap" />
+          </Grid>
+        </Border>
+      </StackPanel>
+    </DataTemplate>
+  </UserControl.DataTemplates>
+  <ScrollViewer HorizontalScrollBarVisibility="Disabled">
+    <StackPanel Margin="24,20,24,32" MaxWidth="900" HorizontalAlignment="Stretch" Spacing="16">
+      <Border Classes="card">
+        <StackPanel Spacing="14">
+          <StackPanel Spacing="2">
+            <TextBlock Text="Cloud AI (optional)" Classes="h2" ToolTip.Tip="{DynamicResource Glossary.CloudAi}" />
+            <TextBlock Text="Use a cloud AI for higher-quality briefings and answers. Your keys are stored in Windows Credential Manager, never in the settings file." Classes="muted" TextWrapping="Wrap" />
+            <TextBlock Text="Cloud providers connect with an API key. ChatGPT and Claude chat subscriptions can't be used by other apps; the one exception is Claude Code, which runs Anthropic's own tool on your Claude plan." Classes="muted" TextWrapping="Wrap" />
+          </StackPanel>
+          <ItemsControl ItemsSource="{Binding Providers}">
+            <ItemsControl.ItemTemplate>
+              <DataTemplate x:DataType="vm:CloudProviderViewModel">
+                <Border Background="{DynamicResource SurfaceAltBrush}" CornerRadius="8" Padding="14,10,14,12" Margin="0,0,0,8">
+                  <StackPanel Spacing="8">
+                    <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="10">
+                      <Ellipse Classes="dot" Classes.ok="{Binding StatusKind, Converter={x:Static ObjectConverters.Equal}, ConverterParameter=ok}"
+                               Classes.busy="{Binding StatusKind, Converter={x:Static ObjectConverters.Equal}, ConverterParameter=busy}"
+                               Classes.saved="{Binding StatusKind, Converter={x:Static ObjectConverters.Equal}, ConverterParameter=saved}"
+                               Classes.bad="{Binding StatusKind, Converter={x:Static ObjectConverters.Equal}, ConverterParameter=bad}" VerticalAlignment="Center" ToolTip.Tip="{Binding StatusText}" />
+                      <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="10">
+                        <TextBlock Text="{Binding Name}" FontWeight="SemiBold" FontSize="14" VerticalAlignment="Center" />
+                        <TextBlock Text="{Binding Description}" Classes="muted caption" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                      </StackPanel>
+                      <Button Grid.Column="2" Classes="btn link" Command="{Binding GetKeyCommand}" IsVisible="{Binding HasKeyLink}" AutomationProperties.Name="{Binding KeyLinkText}">
+                        <StackPanel Orientation="Horizontal" Spacing="6"><TextBlock Text="{Binding KeyLinkText}" FontWeight="Medium" /><PathIcon Data="{StaticResource IconExternal}" Width="11" Height="11" /></StackPanel>
+                      </Button>
+                    </Grid>
+                    <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8" IsVisible="{Binding NeedsKey}" ToolTip.Tip="{DynamicResource Glossary.ApiKey}">
+                      <TextBox Text="{Binding ApiKey}" PasswordChar="•" Watermark="{Binding KeyPlaceholder}" AutomationProperties.Name="{Binding Name, StringFormat='{}{0} API key'}" />
+                      <Button Grid.Column="1" Classes="btn" Command="{Binding SaveCommand}" Content="Save" AutomationProperties.Name="Save key" />
+                      <Button Grid.Column="2" Classes="btn" Command="{Binding TestCommand}" IsEnabled="{Binding !IsTesting}" Content="Test" AutomationProperties.Name="Test connection" />
+                    </Grid>
+                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8" IsVisible="{Binding ShowGenericHintRow}">
+                      <TextBlock Text="{Binding Hint}" Classes="secondary caption" VerticalAlignment="Center" TextWrapping="Wrap" />
+                      <Button Grid.Column="1" Classes="btn" Command="{Binding TestCommand}" IsEnabled="{Binding !IsTesting}" Content="Test" AutomationProperties.Name="Test connection" />
+                    </Grid>
+                    <Grid ColumnDefinitions="*,2*" ColumnSpacing="12" IsVisible="{Binding HasModelBox}">
+                      <TextBox Text="{Binding Model}" Watermark="{Binding DefaultModel}" AutomationProperties.Name="{Binding Name, StringFormat='{}{0} model name'}" ToolTip.Tip="{DynamicResource Glossary.ModelName}" />
+                      <TextBlock Grid.Column="1" Text="{Binding StatusText}" Classes="muted caption" VerticalAlignment="Center" TextWrapping="Wrap" />
+                    </Grid>
+                    <TextBlock Text="{Binding StatusText}" Classes="muted caption" TextWrapping="Wrap" IsVisible="{Binding ShowGenericStatus}" />
+                    <ContentControl Content="{Binding ClaudeCode}" IsVisible="{Binding IsClaudeCode}" />
+                  </StackPanel>
+                </Border>
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+          <StackPanel Spacing="8">
+            <TextBlock Text="Which AI handles each task" Classes="h3" ToolTip.Tip="{DynamicResource Glossary.Routing}" />
+            <ItemsControl ItemsSource="{Binding Routing}">
+              <ItemsControl.ItemTemplate>
+                <DataTemplate x:DataType="vm:RoutingRowViewModel">
+                  <Grid ColumnDefinitions="200,220,*" Margin="0,0,0,8">
+                    <TextBlock Text="{Binding Label}" Classes="label" />
+                    <ComboBox Grid.Column="1" ItemsSource="{Binding Options}" SelectedItem="{Binding Selected}" HorizontalAlignment="Stretch" AutomationProperties.Name="{Binding Label}" />
+                    <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="6" Margin="12,0,0,0" VerticalAlignment="Center" IsVisible="{Binding ShowClaudeWarning}">
+                      <PathIcon Data="{StaticResource IconWarning}" Width="14" Height="14" Foreground="{DynamicResource AlertMarkBrush}" VerticalAlignment="Top" />
+                      <TextBlock Text="{Binding ClaudeWarningText}" Classes="caption" Foreground="{DynamicResource TextBrush}" TextWrapping="Wrap" MaxWidth="320" />
+                    </StackPanel>
+                  </Grid>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+          </StackPanel>
+        </StackPanel>
+      </Border>
+    </StackPanel>
+  </ScrollViewer>
+</UserControl>

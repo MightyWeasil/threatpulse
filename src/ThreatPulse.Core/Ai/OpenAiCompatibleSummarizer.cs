@@ -2,6 +2,8 @@ using System.Net;
 using System.Net.Http.Headers;
 using System.Text;
 using System.Text.Json.Nodes;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 
 namespace ThreatPulse.Core.Ai;
 
@@ -13,18 +15,21 @@ public sealed class OpenAiCompatibleSummarizer : TextModelSummarizer
     private readonly AppSettings _settings;
     private readonly ISecretStore _secrets;
     private readonly Uri? _baseOverride;
+    private readonly ILogger _log;
 
     public TimeSpan RequestTimeout { get; set; } = TimeSpan.FromMinutes(2);
 
     /// <param name="baseUrlOverride">Tests only.</param>
-    public OpenAiCompatibleSummarizer(AiProviderKind kind, HttpClient http, AppSettings settings, ISecretStore secrets, Uri? baseUrlOverride = null)
+    public OpenAiCompatibleSummarizer(AiProviderKind kind, HttpClient http, AppSettings settings, ISecretStore secrets, Uri? baseUrlOverride = null, ILogger<OpenAiCompatibleSummarizer>? logger = null)
     {
+        _log = (ILogger?)logger ?? NullLogger.Instance;
         _provider = CloudProviderCatalog.Get(kind);
         _http = http; _settings = settings; _secrets = secrets; _baseOverride = baseUrlOverride;
     }
 
     public override AiProviderKind Kind => _provider.Kind;
     public override string DisplayName => _provider.DisplayName;
+    public string BackendLabel => _provider.DisplayName + " · " + Model;
 
     // Reasoning-capable models spend part of the budget on hidden thinking, so leave plenty of room.
     protected override int SummaryTokens => 1500;
@@ -73,16 +78,37 @@ public sealed class OpenAiCompatibleSummarizer : TextModelSummarizer
     {
         var key = Key;
         if (string.IsNullOrWhiteSpace(key)) throw new InvalidOperationException($"No {DisplayName} API key is configured.");
-        var (status, text) = await PostAsync(BuildBody(request, withSchema: true), key, ct).ConfigureAwait(false);
+        var mode = DisplayName + " (cloud)";
+        var body = BuildBody(request, withSchema: true);
+        var (status, text) = await PostAsync(body, key, ct).ConfigureAwait(false);
         // Some models behind OpenRouter / Gemini reject strict schemas: retry once as plain "answer in JSON".
         if (status == HttpStatusCode.BadRequest && request.Schema is not null && _provider.SupportsJsonSchema)
-            (status, text) = await PostAsync(BuildBody(request, withSchema: false), key, ct).ConfigureAwait(false);
+        {
+            body = BuildBody(request, withSchema: false);
+            (status, text) = await PostAsync(body, key, ct).ConfigureAwait(false);
+        }
         if ((int)status is < 200 or >= 300)
-            throw new HttpRequestException($"{DisplayName} returned {(int)status}: {(text.Length > 300 ? text[..300] : text)}");
-        var node = JsonNode.Parse(text);
-        var content = node?["choices"]?[0]?["message"]?["content"];
-        if (content is null) throw new InvalidOperationException($"Unexpected response from {DisplayName}: " + (text.Length > 300 ? text[..300] : text));
-        return content is JsonValue v && v.TryGetValue<string>(out var s) ? s : ""; // empty is fine for connection tests
+            throw AiCallException.Log(_log, $"{DisplayName} returned HTTP {(int)status}: {AiCallException.Snip(text)}", Model, mode, (int)status, text);
+        var reply = ChatReply.FromOpenAi(text)
+            ?? throw AiCallException.Log(_log, $"Unexpected response from {DisplayName}.", Model, mode, (int)status, text);
+        if (reply.IsEmpty && !request.AllowEmpty && reply.CutOffByReasoning)
+        {
+            // Reasoning model: all tokens went into hidden thinking. Retry with more room and thinking off.
+            var more = Math.Max(request.MaxTokens * 3, 3000);
+            _log.LogInformation("{Provider}: empty content with reasoning (finish={Finish}); retrying with {N} tokens and reasoning_effort=none", DisplayName, reply.FinishReason, more);
+            body[_provider.UseMaxCompletionTokens ? "max_completion_tokens" : "max_tokens"] = more;
+            body["reasoning_effort"] = "none";
+            (status, text) = await PostAsync(body, key, ct).ConfigureAwait(false);
+            if (status == HttpStatusCode.BadRequest) { body.Remove("reasoning_effort"); (status, text) = await PostAsync(body, key, ct).ConfigureAwait(false); }
+            if ((int)status is < 200 or >= 300)
+                throw AiCallException.Log(_log, $"{DisplayName} returned HTTP {(int)status}: {AiCallException.Snip(text)}", Model, mode, (int)status, text);
+            var second = ChatReply.FromOpenAi(text)
+                ?? throw AiCallException.Log(_log, $"Unexpected response from {DisplayName}.", Model, mode, (int)status, text);
+            reply = second with { HadReasoning = second.HadReasoning || reply.HadReasoning };
+        }
+        if (reply.IsEmpty && !request.AllowEmpty)
+            throw AiCallException.Log(_log, reply.HadReasoning ? LocalSummarizer.ThinkingOnlyMessage : LocalSummarizer.EmptyMessage, Model, mode, (int)status, text);
+        return reply.Content; // empty is fine for connection tests
     }
 
     private async Task<(HttpStatusCode, string)> PostAsync(JsonObject body, string key, CancellationToken ct)

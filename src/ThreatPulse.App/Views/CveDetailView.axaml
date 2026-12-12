@@ -95,7 +95,9 @@
                   <PathIcon Data="{StaticResource IconSparkle}" Width="14" Height="14" Foreground="{DynamicResource AccentTextBrush}" />
                   <TextBlock Text="{Binding SummaryHeading}" Classes="h2" ToolTip.Tip="{DynamicResource Glossary.AiSummary}" />
                 </StackPanel>
-                <Button Grid.Column="1" Classes="btn sm" Command="{Binding SummarizeNowCommand}" IsVisible="{Binding !HasSummary}" IsEnabled="{Binding !IsSummarizing}" AutomationProperties.Name="Summarise now"
+                <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="10" IsVisible="{Binding !HasSummary}">
+                <TextBlock Text="{Binding UsingText}" Classes="muted caption" VerticalAlignment="Center" IsVisible="{Binding HasUsingText}" AutomationProperties.Name="AI backend in use" />
+                <Button Classes="btn sm" Command="{Binding SummarizeNowCommand}" IsEnabled="{Binding !IsSummarizing}" AutomationProperties.Name="Summarise now"
                         ToolTip.Tip="Write an AI summary of this CVE right now, using the AI you chose for CVE summaries.">
                   <StackPanel Orientation="Horizontal" Spacing="8">
                     <Panel Width="12" Height="12">
@@ -105,10 +107,14 @@
                     <TextBlock Text="{Binding SummarizeButtonText}" />
                   </StackPanel>
                 </Button>
+                </StackPanel>
               </Grid>
               <TextBlock Text="{Binding SummaryText}" IsVisible="{Binding HasSummary}" TextWrapping="Wrap" FontSize="14" LineHeight="22" />
               <TextBlock Text="{Binding NoSummaryText}" IsVisible="{Binding !HasSummary}" Classes="muted" FontStyle="Italic" TextWrapping="Wrap" />
               <TextBlock Text="{Binding SummaryError}" IsVisible="{Binding SummaryError, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" Foreground="#B91C1C" TextWrapping="Wrap" />
+              <Button Classes="btn link" Command="{Binding CopySummaryErrorDetailsCommand}" IsVisible="{Binding HasSummaryErrorDetails}" HorizontalAlignment="Left" AutomationProperties.Name="Copy details">
+                <StackPanel Orientation="Horizontal" Spacing="6"><PathIcon Data="{StaticResource IconCopy}" Width="11" Height="11" /><TextBlock Text="Copy details" /></StackPanel>
+              </Button>
             </StackPanel>
           </Border>
 

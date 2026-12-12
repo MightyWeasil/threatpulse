@@ -46,6 +46,7 @@
   <s:String x:Key="Glossary.FilterSeverity">Tick the severity bands to show. "Any" ticks them all.</s:String>
   <s:String x:Key="Glossary.FilterExploited">Only CVEs that CISA lists as actively exploited.</s:String>
   <s:String x:Key="Glossary.FilterVendor">Show only CVEs and news that mention this vendor or product.</s:String>
+  <s:String x:Key="Glossary.FilterSort">How to order the list. "Most severe" puts exploited CVEs first, then by CVSS score; news only sorts by date.</s:String>
   <s:String x:Key="Glossary.FilterRange">How far back to look, by publish date.</s:String>
 
   <!-- AI -->

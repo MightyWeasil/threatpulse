@@ -40,11 +40,21 @@ public partial class MainWindow : Window
         if (change.Property == IsVisibleProperty || change.Property == WindowStateProperty) ReportVisibility();
     }
 
+    private MainWindowViewModel? _vm;
+
     protected override void OnDataContextChanged(EventArgs e)
     {
         base.OnDataContextChanged(e);
+        if (_vm is not null) _vm.CloseAlertPanelRequested -= CloseAlertPanel;
+        _vm = DataContext as MainWindowViewModel;
+        if (_vm is not null) _vm.CloseAlertPanelRequested += CloseAlertPanel;
         ReportVisibility();
     }
+
+    private void CloseAlertPanel() => BellButton.Flyout?.Hide();
+
+    /// <summary>Opens the notification panel (tests, shortcuts).</summary>
+    public void ShowAlertPanel() => BellButton.Flyout?.ShowAt(BellButton);
 
     /// <summary>Tells the app whether anyone can see this window (shown and not minimised); animations and UI timers follow it.</summary>
     private void ReportVisibility() =>
