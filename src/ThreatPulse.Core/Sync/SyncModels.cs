@@ -34,4 +34,7 @@ public static class SyncKeys
     public const string NvdLast = "sync.nvd.last";
     public const string KevVersion = "sync.kev.version";
     public const string EpssDate = "sync.epss.date";
+    public const string MsrcDate = "sync.msrc.date";
+    /// <summary>Set once the one-off re-derivation of fixed versions for recent High/Critical CVEs has run (schema v2 backfill).</summary>
+    public const string FixBackfillDone = "sync.fixbackfill.done";
 }

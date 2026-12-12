@@ -29,12 +29,22 @@ public sealed class LlamaServerEngine : ILocalEngine
     private long _lastActivityTicks;
     private int _inFlight;
     private volatile bool _stopRequested;
+    private volatile bool _paused;
+    private long _drainedAtTicks; // 0 = not drained
     private EngineState _state = EngineState.Stopped;
 
     public TimeSpan StartTimeout { get; set; } = TimeSpan.FromSeconds(120);
     public int ContextSize { get; set; } = 8192;
     /// <summary>Arguments appended verbatim (diagnostics / tests).</summary>
     public IList<string> ExtraArguments { get; } = [];
+    /// <summary>Own llama.cpp mode: server path read from settings at start time (overrides the constructor path).</summary>
+    public Func<string?>? ServerPathProvider { get; set; }
+    /// <summary>Own llama.cpp mode: a custom .gguf path (overrides the catalog model).</summary>
+    public Func<string?>? ModelPathProvider { get; set; }
+    /// <summary>Log file name inside the logs directory.</summary>
+    public string LogFileName { get; set; } = "llama-server.log";
+    /// <summary>After QueueDrained(): unload after this much inactivity (instead of the full idle time).</summary>
+    public TimeSpan DrainGrace { get; set; } = TimeSpan.FromSeconds(20);
 
     public LlamaServerEngine(AppSettings settings, IModelStore store, AppPaths paths, string? serverPath = null,
         HttpClient? http = null, TimeProvider? time = null, ILogger<LlamaServerEngine>? logger = null)
@@ -47,7 +57,7 @@ public sealed class LlamaServerEngine : ILocalEngine
         _serverPathOverride = serverPath; _http = http ?? new HttpClient { Timeout = TimeSpan.FromSeconds(5) };
         _time = time ?? TimeProvider.System; _log = (ILogger?)logger ?? NullLogger.Instance;
         _lastActivityTicks = _time.GetTimestamp();
-        _idleTimer = new Timer(_ => _ = CheckIdleAsync(), null, TimeSpan.FromSeconds(30), TimeSpan.FromSeconds(30));
+        _idleTimer = new Timer(_ => _ = CheckIdleAsync(), null, TimeSpan.FromSeconds(10), TimeSpan.FromSeconds(10));
         _exitHandler = (_, _) => KillQuietly(_process);
         AppDomain.CurrentDomain.ProcessExit += _exitHandler;
     }
@@ -58,7 +68,22 @@ public sealed class LlamaServerEngine : ILocalEngine
     public ModelInfo? LoadedModel { get; private set; }
     public event EventHandler<EngineState>? StateChanged;
 
-    public void Touch() => Interlocked.Exchange(ref _lastActivityTicks, _time.GetTimestamp());
+    public void Touch()
+    {
+        Interlocked.Exchange(ref _lastActivityTicks, _time.GetTimestamp());
+        Interlocked.Exchange(ref _drainedAtTicks, 0);
+    }
+
+    public void QueueDrained()
+    {
+        if (_state == EngineState.Ready) Interlocked.Exchange(ref _drainedAtTicks, _time.GetTimestamp());
+    }
+
+    public void SetPaused(bool paused)
+    {
+        _paused = paused;
+        if (!paused && _state == EngineState.Paused) SetState(EngineState.Stopped);
+    }
 
     public IDisposable BeginRequest()
     {
@@ -78,6 +103,11 @@ public sealed class LlamaServerEngine : ILocalEngine
 
     public string? ResolveServerPath()
     {
+        if (ServerPathProvider is not null)
+        {
+            var custom = ServerPathProvider();
+            return !string.IsNullOrWhiteSpace(custom) && File.Exists(custom) ? custom : null;
+        }
         if (_serverPathOverride is not null) return File.Exists(_serverPathOverride) ? _serverPathOverride : null;
         var name = OperatingSystem.IsWindows() ? "llama-server.exe" : "llama-server";
         var p = Path.Combine(_engineDirectory, name);
@@ -93,8 +123,17 @@ public sealed class LlamaServerEngine : ILocalEngine
 
     public async Task EnsureRunningAsync(CancellationToken ct = default)
     {
+        if (_paused) throw new EnginePausedException();
         Touch();
         if (_state == EngineState.Ready && _process is { HasExited: false }) return;
+        if (ModelPathProvider is not null)
+        {
+            var own = ModelPathProvider();
+            if (string.IsNullOrWhiteSpace(own) || !File.Exists(own))
+                throw new FileNotFoundException("Your own model file (.gguf) was not found. Pick it again in Settings.", own);
+            await StartAsync(OwnModelInfo(own), ct).ConfigureAwait(false);
+            return;
+        }
         var model = LoadedModel ?? _lastModel ?? _store.ActiveModel
             ?? throw new InvalidOperationException("No local model is installed. Download one in Settings first.");
         if (!_store.IsInstalled(model))
@@ -102,17 +141,25 @@ public sealed class LlamaServerEngine : ILocalEngine
         await StartAsync(model, ct).ConfigureAwait(false);
     }
 
+    private static ModelInfo OwnModelInfo(string path) =>
+        new(ModelTier.Standard, "own:" + Path.GetFileNameWithoutExtension(path), Path.GetFileNameWithoutExtension(path), Path.GetFileName(path),
+            "", new FileInfo(path).Length, "", 0, 0, IsHidden: true);
+
     public async Task StartAsync(ModelInfo model, CancellationToken ct = default)
     {
+        if (_paused) throw new EnginePausedException();
         await _gate.WaitAsync(ct).ConfigureAwait(false);
         try
         {
+            if (_paused) throw new EnginePausedException();
             if (_state == EngineState.Ready && _process is { HasExited: false } && LoadedModel?.Id == model.Id) return;
             await StopCoreAsync().ConfigureAwait(false);
 
             var server = ResolveServerPath()
-                ?? throw new FileNotFoundException($"llama-server was not found in '{_engineDirectory}'. Run tools/fetch-engine to bundle it.");
-            var modelPath = _store.PathFor(model);
+                ?? throw new FileNotFoundException(ServerPathProvider is not null
+                    ? "Your own llama-server was not found. Pick it again in Settings."
+                    : $"llama-server was not found in '{_engineDirectory}'. Run tools/fetch-engine to bundle it.");
+            var modelPath = ModelPathProvider?.Invoke() is { Length: > 0 } mp ? mp : _store.PathFor(model);
             if (!File.Exists(modelPath)) throw new FileNotFoundException("Model file missing.", modelPath);
 
             SetState(EngineState.Starting);
@@ -141,6 +188,7 @@ public sealed class LlamaServerEngine : ILocalEngine
             }
             _process = proc;
             ProcessJob.Assign(proc);
+            LowerPriority(proc);
             proc.BeginOutputReadLine();
             proc.BeginErrorReadLine();
 
@@ -168,6 +216,14 @@ public sealed class LlamaServerEngine : ILocalEngine
         finally { _gate.Release(); }
     }
 
+    /// <summary>BelowNormal so a running game / foreground app always wins CPU time (Windows only).</summary>
+    private void LowerPriority(Process proc)
+    {
+        if (!OperatingSystem.IsWindows()) return;
+        try { proc.PriorityClass = ProcessPriorityClass.BelowNormal; }
+        catch (Exception ex) { _log.LogDebug(ex, "Could not lower llama-server priority"); }
+    }
+
     private ProcessStartInfo BuildStartInfo(string server, string modelPath, int port)
     {
         var psi = new ProcessStartInfo(server)
@@ -183,7 +239,8 @@ public sealed class LlamaServerEngine : ILocalEngine
           "--ctx-size", ContextSize.ToString(), "--threads", PhysicalishCores().ToString(),
           "--parallel", "1", "--jinja", "--no-webui",
           "--reasoning", "off", "--reasoning-budget", "0");
-        if (HasGpuBackend(Path.GetDirectoryName(server)!)) A("--n-gpu-layers", "999");
+        if (!_settings.UseGpuForLocalAi) A("--n-gpu-layers", "0", "--device", "none"); // CPU only: no GPU context at all, the game keeps the whole GPU
+        else if (HasGpuBackend(Path.GetDirectoryName(server)!)) A("--n-gpu-layers", "999");
         foreach (var x in ExtraArguments) psi.ArgumentList.Add(x);
         // Shared libraries live next to the binary (matters on Linux; harmless on Windows).
         var dir = Path.GetDirectoryName(server)!;
@@ -267,7 +324,8 @@ public sealed class LlamaServerEngine : ILocalEngine
         }
         LoadedModel = null; // _lastModel remembers it for lazy restart
         CloseLog();
-        if (_state != EngineState.Stopped) SetState(EngineState.Stopped);
+        var target = _paused ? EngineState.Paused : EngineState.Stopped;
+        if (_state != target) SetState(target);
     }
 
     private static void KillQuietly(Process? p)
@@ -283,7 +341,10 @@ public sealed class LlamaServerEngine : ILocalEngine
             var minutes = _settings.EngineIdleUnloadMinutes;
             if (minutes <= 0) return;
             var idle = _time.GetElapsedTime(Interlocked.Read(ref _lastActivityTicks));
-            if (idle < TimeSpan.FromMinutes(minutes)) return;
+            var drainedAt = Interlocked.Read(ref _drainedAtTicks);
+            var limit = TimeSpan.FromMinutes(minutes);
+            if (drainedAt != 0 && DrainGrace < limit) limit = DrainGrace;
+            if (idle < limit) return;
             if (!await _gate.WaitAsync(0).ConfigureAwait(false)) return;
             try
             {
@@ -304,11 +365,11 @@ public sealed class LlamaServerEngine : ILocalEngine
             try
             {
                 Directory.CreateDirectory(_logsDirectory);
-                var path = Path.Combine(_logsDirectory, "llama-server.log");
+                var path = Path.Combine(_logsDirectory, LogFileName);
                 var fi = new FileInfo(path);
                 if (fi.Exists && fi.Length > 2 * 1024 * 1024)
                 {
-                    var old = Path.Combine(_logsDirectory, "llama-server.1.log");
+                    var old = Path.Combine(_logsDirectory, Path.ChangeExtension(LogFileName, ".1.log"));
                     File.Move(path, old, overwrite: true);
                 }
                 _logWriter = new StreamWriter(new FileStream(path, FileMode.Append, FileAccess.Write, FileShare.ReadWrite)) { AutoFlush = true };

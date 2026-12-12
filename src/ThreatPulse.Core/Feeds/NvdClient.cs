@@ -140,6 +140,7 @@ public sealed class NvdClient : INvdClient
 
         var vendors = new List<string>();
         var products = new List<string>();
+        var fixes = new List<FixedVersion>();
         foreach (var cfg in cve.Arr("configurations"))
             foreach (var node in cfg.Arr("nodes"))
                 foreach (var match in node.Arr("cpeMatch"))
@@ -147,7 +148,20 @@ public sealed class NvdClient : INvdClient
                     {
                         if (!vendors.Contains(vp.Vendor)) vendors.Add(vp.Vendor);
                         if (!products.Contains(vp.Product)) products.Add(vp.Product);
+                        if (fixes.Count < 50 && match.TryGetProperty("vulnerable", out var vuln) && vuln.ValueKind == JsonValueKind.True)
+                        {
+                            var excl = match.Str("versionEndExcluding");
+                            var incl = match.Str("versionEndIncluding");
+                            FixedVersion? fv = !string.IsNullOrWhiteSpace(excl) ? new FixedVersion(vp.Vendor, vp.Product, excl.Trim())
+                                : !string.IsNullOrWhiteSpace(incl) ? new FixedVersion(vp.Vendor, vp.Product, null, null, RecommendedActions.UpToNote(incl.Trim()))
+                                : null;
+                            if (fv is not null && !fixes.Contains(fv)) fixes.Add(fv);
+                        }
                     }
+        // A product with an explicit fixed version does not also need an "up to X" note.
+        fixes.RemoveAll(f => f.FixedIn is null && fixes.Any(o => o.FixedIn is not null && o.Product == f.Product && o.Vendor == f.Vendor));
+        rec.FixedVersions = fixes;
+        RecommendedActions.Apply(rec, ActionSources.Nvd);
         rec.Vendors = string.Join(',', vendors);
         rec.Products = string.Join(',', products);
 

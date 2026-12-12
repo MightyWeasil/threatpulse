@@ -16,7 +16,7 @@ public class CveRepositoryTests
         cmd.CommandText = "PRAGMA journal_mode";
         Assert.Equal("wal", cmd.ExecuteScalar()!.ToString());
         cmd.CommandText = "SELECT MAX(version) FROM schema_version";
-        Assert.Equal(1L, cmd.ExecuteScalar());
+        Assert.Equal((long)SqliteDatabase.LatestSchemaVersion, cmd.ExecuteScalar());
     }
 
     [Fact]

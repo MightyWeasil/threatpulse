@@ -51,3 +51,13 @@ public static class DefaultFeeds
         new("Microsoft Threat Intelligence", "https://www.microsoft.com/en-us/security/blog/topic/threat-intelligence/feed/"),
     ];
 }
+
+/// <summary>Fixes for one Microsoft CVE: one entry per affected product (KB article and/or fixed build).</summary>
+public sealed record MsrcCveFixes(string CveId, DateTimeOffset Released, IReadOnlyList<FixedVersion> Fixes);
+
+/// <summary>Microsoft Security Update Guide (CVRF API v3.0, no key).</summary>
+public interface IMsrcClient
+{
+    /// <summary>Fixes from the current and previous monthly security update documents, merged per CVE.</summary>
+    Task<IReadOnlyList<MsrcCveFixes>> GetFixesAsync(CancellationToken ct = default);
+}

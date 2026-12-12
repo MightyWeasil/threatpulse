@@ -13,10 +13,12 @@ public sealed class BriefingService
     private readonly ISummarizerRouter _router;
     private readonly TimeProvider _time;
     private readonly ILogger _log;
+    private readonly Func<bool>? _isBusy;
 
     public BriefingService(ICveRepository cves, INewsRepository news, IBriefingRepository briefings, ISummarizerRouter router,
-        TimeProvider? time = null, ILogger<BriefingService>? logger = null)
+        TimeProvider? time = null, ILogger<BriefingService>? logger = null, Func<bool>? isBusy = null)
     {
+        _isBusy = isBusy;
         _cves = cves; _news = news; _briefings = briefings; _router = router;
         _time = time ?? TimeProvider.System;
         _log = (ILogger?)logger ?? NullLogger.Instance;
@@ -24,6 +26,8 @@ public sealed class BriefingService
 
     public async Task<Briefing> GenerateAsync(DateOnly date, CancellationToken ct = default)
     {
+        // Gaming / full screen: don't touch the GPU or the DB-heavy path; the caller retries later.
+        if (_isBusy?.Invoke() == true) throw new LocalAi.EnginePausedException("Briefing postponed while a game or full-screen app is in front.");
         var now = _time.GetUtcNow();
         var since = now.AddHours(-24);
 

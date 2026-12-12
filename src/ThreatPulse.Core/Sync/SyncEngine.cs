@@ -21,6 +21,7 @@ public sealed class SyncEngine : ISyncRunner
     private readonly IKevClient _kev;
     private readonly IEpssClient _epss;
     private readonly IRssClient _rss;
+    private readonly IMsrcClient? _msrc;
     private readonly ICveRepository _cves;
     private readonly INewsRepository _news;
     private readonly IKeyValueStore _kv;
@@ -37,8 +38,10 @@ public sealed class SyncEngine : ISyncRunner
 
     public SyncEngine(ICveListClient cveList, INvdClient nvd, IKevClient kev, IEpssClient epss, IRssClient rss,
         ICveRepository cves, INewsRepository news, IKeyValueStore kv, Func<AppSettings> settings,
-        TimeProvider? time = null, ILogger<SyncEngine>? logger = null, IReadOnlyList<FeedSource>? feeds = null)
+        TimeProvider? time = null, ILogger<SyncEngine>? logger = null, IReadOnlyList<FeedSource>? feeds = null,
+        IMsrcClient? msrc = null)
     {
+        _msrc = msrc;
         _cveList = cveList; _nvd = nvd; _kev = kev; _epss = epss; _rss = rss;
         _cves = cves; _news = news; _kv = kv; _settings = settings;
         _time = time ?? TimeProvider.System;
@@ -83,6 +86,8 @@ public sealed class SyncEngine : ISyncRunner
             _startCursor = await Cursor(SyncKeys.CveListLast);
             await Isolated("CVE List", 0, "Fetching CVE List changes", CveListAsync, ct);
             await Isolated("NVD", 25, "Fetching NVD updates", NvdAsync, ct);
+            await Isolated("Fix backfill", 45, "Looking up fixed versions", FixBackfillAsync, ct);
+            await Isolated("MSRC", 48, "Fetching Microsoft security updates", MsrcAsync, ct);
             await Isolated("CISA KEV", 50, "Checking CISA KEV", KevAsync, ct);
             await Isolated("EPSS", 65, "Updating EPSS scores", EpssAsync, ct);
             await Isolated("News", 80, "Fetching news feeds", NewsAsync, ct);
@@ -182,6 +187,62 @@ public sealed class SyncEngine : ISyncRunner
             var records = await e._nvd.GetModifiedAsync(since, now, ct);
             await UpsertTrackedAsync(records, ct);
             await SetCursor(SyncKeys.NvdLast, now, ct);
+        }
+
+        private const int BackfillMax = 2000;
+
+        /// <summary>
+        /// After the v2 migration, existing rows have no fixed versions: re-fetch the CVE JSON 5 record of High/Critical CVEs
+        /// published in the last 30 days (once; at most 2000 per cycle, 8 in parallel).
+        /// </summary>
+        private async Task FixBackfillAsync(CancellationToken ct)
+        {
+            if (await e._kv.GetAsync(SyncKeys.FixBackfillDone, ct) is not null) return;
+            var candidates = await e._cves.QueryAsync(new FeedQuery(IncludeNews: false, Severities: new HashSet<Severity> { Severity.High, Severity.Critical },
+                Since: now - TimeSpan.FromDays(30), Limit: BackfillMax), ct);
+            var ids = candidates.Where(c => c.FixedVersions.Count == 0 && ActionSources.Rank(c.RecommendedActionSource) < ActionSources.Rank(ActionSources.Cna))
+                .Select(c => c.CveId).ToList();
+            var failures = 0;
+            var fetched = new ConcurrentBag<CveRecord>();
+            await Parallel.ForEachAsync(ids, new ParallelOptions { MaxDegreeOfParallelism = RecordParallelism, CancellationToken = ct }, async (id, token) =>
+            {
+                try
+                {
+                    var rec = await e._cveList.GetRecordAsync(id, token);
+                    if (rec is { FixedVersions.Count: > 0 }) fetched.Add(rec);
+                }
+                catch (Exception ex) when (ex is not OperationCanceledException)
+                {
+                    Interlocked.Increment(ref failures);
+                    e._log.LogDebug(ex, "Backfill fetch failed for {Id}", id);
+                }
+            });
+            // Plain upsert (not UpsertTracked): refreshing fix data must not raise "changed CVE" alerts.
+            if (!fetched.IsEmpty) await e._cves.UpsertAsync(fetched.ToList(), ct);
+            if (failures > 0) result.Errors.Add($"Fix backfill: {failures} of {ids.Count} records failed (will retry next cycle)");
+            else await e._kv.SetAsync(SyncKeys.FixBackfillDone, now.ToString("o", CultureInfo.InvariantCulture), ct);
+        }
+
+        /// <summary>Microsoft KB articles / fixed builds, once per day, merged only into CVEs that already exist locally.</summary>
+        private async Task MsrcAsync(CancellationToken ct)
+        {
+            if (e._msrc is null) return;
+            var today = DateOnly.FromDateTime(now.UtcDateTime).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+            if (await e._kv.GetAsync(SyncKeys.MsrcDate, ct) == today) return;
+            var fixes = await e._msrc.GetFixesAsync(ct);
+            var existing = (await e._cves.GetManyAsync(fixes.Select(f => f.CveId), ct)).Select(r => r.CveId).ToHashSet(StringComparer.OrdinalIgnoreCase);
+            var stubs = new List<CveRecord>();
+            foreach (var f in fixes)
+            {
+                if (!existing.Contains(f.CveId)) continue; // never create CVE rows from MSRC
+                var stub = new CveRecord { CveId = f.CveId, FixedVersions = [.. f.Fixes] }; // other fields empty: the upsert keeps stored values
+                stub.RecommendedAction = RecommendedActions.Build(stub.FixedVersions, f.Released);
+                if (stub.RecommendedAction is not null) stub.RecommendedActionSource = ActionSources.Msrc;
+                else continue;
+                stubs.Add(stub);
+            }
+            if (stubs.Count > 0) await e._cves.UpsertAsync(stubs, ct);
+            await e._kv.SetAsync(SyncKeys.MsrcDate, today, ct);
         }
 
         private async Task KevAsync(CancellationToken ct)

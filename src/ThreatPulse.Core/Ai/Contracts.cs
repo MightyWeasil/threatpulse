@@ -11,7 +11,9 @@ public enum AiProviderKind
     OpenAI, DeepSeek, Gemini, Mistral, OpenRouter,
 }
 
-public sealed record CveSummaryResult(string Summary, string Model);
+/// <param name="FixedVersion">Optional: first fixed version, if the model found one in the CVE text (format-checked only).</param>
+/// <param name="Kb">Optional: Microsoft KB id like "KB5071234" (format-checked only).</param>
+public sealed record CveSummaryResult(string Summary, string Model, string? FixedVersion = null, string? Kb = null);
 
 public sealed record NewsSummaryResult(string Summary, IReadOnlyList<string> Tags, IReadOnlyList<string> CveIds, IReadOnlyList<string> Vendors, string Model);
 
@@ -29,6 +31,16 @@ public interface ISummarizer
     Task<NewsSummaryResult> SummarizeNewsAsync(NewsItem item, CancellationToken ct = default);
     Task<string> WriteBriefingAsync(IReadOnlyList<CveRecord> cves, IReadOnlyList<NewsItem> news, DateOnly date, CancellationToken ct = default);
     Task<string> AskAsync(CveRecord cve, IReadOnlyList<NewsItem> related, string question, CancellationToken ct = default);
+    /// <summary>Cheapest possible real call, for the Settings "Test connection" button. Never throws (except cancellation).</summary>
+    async Task<(bool Ok, string Message)> TestConnectionAsync(CancellationToken ct = default)
+    {
+        try
+        {
+            return await IsAvailableAsync(ct).ConfigureAwait(false) ? (true, DisplayName + " is available.") : (false, DisplayName + " is not configured.");
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
+        catch (Exception ex) { return (false, ex.Message); }
+    }
 }
 
 /// <summary>Picks a backend per job from settings, falling back to Local when the preferred one fails.</summary>

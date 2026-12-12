@@ -1,0 +1,16 @@
+name: CI
+on:
+  push:
+    branches: [main]
+  pull_request:
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - run: dotnet build ThreatPulse.slnx -c Release
+      - run: dotnet test tests/ThreatPulse.Core.Tests -c Release --no-build
+      - run: dotnet test tests/ThreatPulse.App.Tests -c Release --no-build

@@ -1,0 +1,55 @@
+# Builds the Windows installer and publishes a GitHub release that installed apps auto-update from.
+# Trigger: push a tag like v0.2.1   (git tag v0.2.1 && git push origin v0.2.1)
+name: Release
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Version to release (e.g. 0.2.1)'
+        required: true
+
+permissions:
+  contents: write   # create the release and upload assets with the built-in GITHUB_TOKEN
+
+jobs:
+  release:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Version
+        id: v
+        shell: pwsh
+        run: |
+          $v = if ('${{ github.event_name }}' -eq 'workflow_dispatch') { '${{ inputs.version }}' } else { '${{ github.ref_name }}'.TrimStart('v') }
+          "version=$v" >> $env:GITHUB_OUTPUT
+
+      - name: Test
+        run: dotnet test tests/ThreatPulse.Core.Tests -c Release
+
+      - name: Fetch llama.cpp engine (CPU + Vulkan)
+        shell: pwsh
+        run: ./tools/fetch-engine.ps1 -Tag b13171
+
+      - name: Publish win-x64
+        run: dotnet publish src/ThreatPulse.App -c Release -r win-x64 --self-contained -p:PublishSingleFile=false -p:Version=${{ steps.v.outputs.version }} -o publish
+
+      - name: Pack and upload with Velopack
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          dotnet tool install -g vpk
+          $repo = "https://github.com/${{ github.repository }}"
+          # Previous release enables delta updates (ignored on the first release)
+          vpk download github --repoUrl $repo --token $env:GH_TOKEN --channel win -o releases
+          vpk pack --packId ThreatPulse.App --packVersion ${{ steps.v.outputs.version }} --packDir publish --mainExe ThreatPulse.exe `
+            --packTitle ThreatPulse --packAuthors ThreatPulse --icon src/ThreatPulse.App/Assets/threatpulse.ico `
+            --splashImage src/ThreatPulse.App/Assets/threatpulse.png --shortcuts "Desktop,StartMenuRoot" --channel win -o releases
+          vpk upload github --repoUrl $repo --token $env:GH_TOKEN --channel win -o releases `
+            --publish --releaseName "ThreatPulse ${{ steps.v.outputs.version }}" --tag v${{ steps.v.outputs.version }}

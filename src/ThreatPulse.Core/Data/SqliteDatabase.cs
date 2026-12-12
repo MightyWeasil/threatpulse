@@ -8,8 +8,12 @@ public sealed class SqliteDatabase : IDatabase
 {
     private readonly string _connectionString;
 
-    public SqliteDatabase(string path)
+    private readonly int _maxVersion;
+
+    /// <param name="maxSchemaVersion">Test hook: stop migrating at this version (to build an old database). Null = latest.</param>
+    public SqliteDatabase(string path, int? maxSchemaVersion = null)
     {
+        _maxVersion = Math.Min(maxSchemaVersion ?? int.MaxValue, Migrations.Length);
         DbConvert.RegisterHandlers();
         Path = path;
         var dir = System.IO.Path.GetDirectoryName(System.IO.Path.GetFullPath(path));
@@ -112,7 +116,15 @@ public sealed class SqliteDatabase : IDatabase
         CREATE VIRTUAL TABLE cve_fts USING fts5(content);
         CREATE VIRTUAL TABLE news_fts USING fts5(content);
         """,
+        // v2: recommended action + fixed versions (existing rows keep NULLs; backfilled by SyncEngine).
+        """
+        ALTER TABLE cves ADD COLUMN RecommendedAction TEXT;
+        ALTER TABLE cves ADD COLUMN RecommendedActionSource TEXT;
+        ALTER TABLE cves ADD COLUMN FixedVersionsJson TEXT;
+        """,
     ];
+
+    public const int LatestSchemaVersion = 2;
 
     public async Task InitializeAsync(CancellationToken ct = default)
     {
@@ -120,7 +132,7 @@ public sealed class SqliteDatabase : IDatabase
         await c.ExecuteAsync("PRAGMA journal_mode=WAL;");
         await c.ExecuteAsync("CREATE TABLE IF NOT EXISTS schema_version (version INTEGER NOT NULL);");
         var current = await c.ExecuteScalarAsync<long?>("SELECT MAX(version) FROM schema_version") ?? 0;
-        for (var v = (int)current; v < Migrations.Length; v++)
+        for (var v = (int)current; v < _maxVersion; v++)
         {
             ct.ThrowIfCancellationRequested();
             await using var tx = await c.BeginTransactionAsync(ct);

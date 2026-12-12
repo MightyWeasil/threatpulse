@@ -36,6 +36,7 @@ public sealed class SummarizerRouter : ISummarizerRouter
                 _log.LogWarning("{Provider} unavailable for {Job}; falling back to local model", preferred.DisplayName, job);
             }
             catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
+            catch (LocalAi.EnginePausedException) { throw; }
             catch (Exception ex)
             {
                 _log.LogWarning(ex, "{Provider} failed for {Job}; falling back to local model", preferred.DisplayName, job);

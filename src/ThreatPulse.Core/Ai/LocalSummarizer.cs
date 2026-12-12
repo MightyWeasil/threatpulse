@@ -21,10 +21,24 @@ public sealed class LocalSummarizer : TextModelSummarizer
     }
 
     public override AiProviderKind Kind => AiProviderKind.Local;
-    public override string DisplayName => _engine.LoadedModel?.DisplayName ?? _store?.ActiveModel?.DisplayName ?? "Local model";
+    public override string DisplayName => _engine.LoadedModel?.DisplayName ?? _engine.ModelName ?? _store?.ActiveModel?.DisplayName ?? "Local model";
 
     public override Task<bool> IsAvailableAsync(CancellationToken ct = default) =>
-        Task.FromResult(_engine.State == EngineState.Ready || _store?.ActiveModel is not null);
+        Task.FromResult(_engine.State == EngineState.Ready || _store?.ActiveModel is not null || _engine.ModelName is not null);
+
+    /// <summary>Starts the engine (or probes the external server) and makes a 16-token call.</summary>
+    public override async Task<(bool Ok, string Message)> TestConnectionAsync(CancellationToken ct = default)
+    {
+        try
+        {
+            await PrepareAsync(AiJob.Ask, ct).ConfigureAwait(false);
+            var sw = System.Diagnostics.Stopwatch.StartNew();
+            await CompleteAsync(new(AiJob.Ask, "Reply with the single word OK.", "ping", 16), ct).ConfigureAwait(false);
+            return (true, $"{DisplayName} responded in {sw.Elapsed.TotalSeconds:0.0}s.");
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
+        catch (Exception ex) { return (false, ex.Message.Length > 300 ? ex.Message[..300] : ex.Message); }
+    }
 
     protected override string ModelLabel(AiJob job) => DisplayName;
 
@@ -64,7 +78,7 @@ public sealed class LocalSummarizer : TextModelSummarizer
     {
         var baseUrl = _engine.BaseUrl ?? throw new InvalidOperationException("Local engine is not running.");
         using var scope = _engine.BeginRequest();
-        var body = BuildBody(request, _engine.LoadedModel?.Id ?? "local");
+        var body = BuildBody(request, _engine.ModelName ?? _engine.LoadedModel?.Id ?? "local");
         using var cts = CancellationTokenSource.CreateLinkedTokenSource(ct);
         cts.CancelAfter(RequestTimeout);
         using var content = new StringContent(body.ToJsonString(), Encoding.UTF8, "application/json");

@@ -29,7 +29,7 @@ public abstract class TextModelSummarizer : ISummarizer
         var obj = Prompts.ExtractJsonObject(raw);
         var summary = Prompts.CleanSummary(obj?["summary"]?.GetValue<string>() ?? (obj is null ? raw : null));
         if (summary.Length == 0) throw new InvalidOperationException("Model returned an empty summary.");
-        return new(summary, ModelLabel(AiJob.CveSummary));
+        return new(summary, ModelLabel(AiJob.CveSummary), Prompts.CleanFixedVersion(Str(obj, "fixed_version")), Prompts.CleanKb(Str(obj, "kb")));
     }
 
     public async Task<NewsSummaryResult> SummarizeNewsAsync(NewsItem item, CancellationToken ct = default)
@@ -60,6 +60,23 @@ public abstract class TextModelSummarizer : ISummarizer
         var text = Prompts.StripThinking(raw);
         if (text.Length == 0) throw new InvalidOperationException("Model returned an empty answer.");
         return text.Length > Prompts.MaxBriefingChars ? text[..Prompts.MaxBriefingChars] : text;
+    }
+
+    private static string? Str(JsonObject? o, string name) => o?[name] is JsonValue v && v.TryGetValue<string>(out var s) ? s : null;
+
+    /// <summary>Cheapest real call: a 16-token completion. Any HTTP success counts, even if the text is empty.</summary>
+    public virtual async Task<(bool Ok, string Message)> TestConnectionAsync(CancellationToken ct = default)
+    {
+        try
+        {
+            if (!await IsAvailableAsync(ct).ConfigureAwait(false)) return (false, DisplayName + " is not configured (no API key / not installed).");
+            await PrepareAsync(AiJob.Ask, ct).ConfigureAwait(false);
+            var sw = System.Diagnostics.Stopwatch.StartNew();
+            await CompleteAsync(new(AiJob.Ask, "Reply with the single word OK.", "ping", 16), ct).ConfigureAwait(false);
+            return (true, $"{DisplayName} responded in {sw.Elapsed.TotalSeconds:0.0}s.");
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
+        catch (Exception ex) { return (false, ex.Message.Length > 300 ? ex.Message[..300] : ex.Message); }
     }
 
     /// <summary>For backends without schema enforcement: tell the model to answer in JSON.</summary>

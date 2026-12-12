@@ -89,7 +89,17 @@ public interface ILocalEngine : IAsyncDisposable
     void Touch() { }
     /// <summary>Mark a request as in flight (prevents idle unload); dispose when done.</summary>
     IDisposable BeginRequest() => NullScope.Instance;
+    /// <summary>Model name to put in the request's "model" field (external engines: the user's chosen model). Default: LoadedModel.Id.</summary>
+    string? ModelName => LoadedModel?.Id;
+    /// <summary>While paused (gaming), EnsureRunningAsync throws EnginePausedException. GamingGuard calls this; also call StopAsync.</summary>
+    void SetPaused(bool paused) { }
+    /// <summary>The summary queue is empty: the engine may unload after a short grace period instead of waiting for the full idle time.</summary>
+    void QueueDrained() { }
 }
+
+/// <summary>Thrown when AI work is held back (gaming / full-screen). Callers should try again later, not fall back to another provider.</summary>
+public sealed class EnginePausedException(string? message = null)
+    : InvalidOperationException(message ?? "Local AI is paused while a game or full-screen app is in front.");
 
 internal sealed class NullScope : IDisposable
 {

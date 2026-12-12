@@ -26,11 +26,16 @@ public sealed class FakeEngine : ILocalEngine
     public EngineState State { get; set; } = EngineState.Ready;
     public Uri? BaseUrl { get; set; } = new("http://127.0.0.1:9/");
     public ModelInfo? LoadedModel { get; set; } = ModelCatalog.Tiny;
-    public int EnsureCalls, Begins;
+    public int EnsureCalls, Begins, Drained, Stops;
+    public bool Paused;
+    public string? Name;
+    public string? ModelName => Name ?? LoadedModel?.Id;
+    public void SetPaused(bool paused) => Paused = paused;
+    public void QueueDrained() => Drained++;
     public event EventHandler<EngineState>? StateChanged { add { } remove { } }
     public Task StartAsync(ModelInfo model, CancellationToken ct = default) => Task.CompletedTask;
-    public Task StopAsync() => Task.CompletedTask;
-    public Task EnsureRunningAsync(CancellationToken ct = default) { EnsureCalls++; return Task.CompletedTask; }
+    public Task StopAsync() { Stops++; return Task.CompletedTask; }
+    public Task EnsureRunningAsync(CancellationToken ct = default) { if (Paused) throw new EnginePausedException(); EnsureCalls++; return Task.CompletedTask; }
     public IDisposable BeginRequest() { Begins++; return new Noop(); }
     public ValueTask DisposeAsync() => ValueTask.CompletedTask;
     private sealed class Noop : IDisposable { public void Dispose() { } }
@@ -43,11 +48,12 @@ public sealed class FakeSummarizer(AiProviderKind kind, string name = "fake") : 
     public bool Available = true;
     public Exception? Throw;
     public int Calls;
+    public string? FixedVersion, Kb;
     public IReadOnlyList<CveRecord>? BriefingCves;
     public IReadOnlyList<NewsItem>? BriefingNews;
     public Task<bool> IsAvailableAsync(CancellationToken ct = default) => Task.FromResult(Available);
     private void Check() { Calls++; if (Throw is not null) throw Throw; }
-    public Task<CveSummaryResult> SummarizeCveAsync(CveRecord cve, CancellationToken ct = default) { Check(); return Task.FromResult(new CveSummaryResult("sum " + cve.CveId, DisplayName)); }
+    public Task<CveSummaryResult> SummarizeCveAsync(CveRecord cve, CancellationToken ct = default) { Check(); return Task.FromResult(new CveSummaryResult("sum " + cve.CveId, DisplayName, FixedVersion, Kb)); }
     public Task<NewsSummaryResult> SummarizeNewsAsync(NewsItem item, CancellationToken ct = default) { Check(); return Task.FromResult(new NewsSummaryResult("news " + item.Id, ["malware"], ["CVE-2024-0001"], [], DisplayName)); }
     public Task<string> WriteBriefingAsync(IReadOnlyList<CveRecord> cves, IReadOnlyList<NewsItem> news, DateOnly date, CancellationToken ct = default)
     { Check(); BriefingCves = cves; BriefingNews = news; return Task.FromResult("## Top 5\n1. x"); }
@@ -60,6 +66,8 @@ public sealed class FakeCves : ICveRepository
     public List<CveRecord> Kev = [];
     public List<CveRecord> Recent = [];
     public Dictionary<string, (string Summary, string Model)> Saved = [];
+    public Dictionary<string, (string Action, string Source)> Actions = [];
+    public Task SetRecommendedActionAsync(string cveId, string action, string source, CancellationToken ct = default) { Actions[cveId] = (action, source); return Task.CompletedTask; }
     public Task<IReadOnlyList<CveRecord>> GetNeedingSummaryAsync(int limit, CancellationToken ct = default) =>
         Task.FromResult<IReadOnlyList<CveRecord>>(Pending.Where(c => !Saved.ContainsKey(c.CveId)).Take(limit).ToList());
     public Task SetSummaryAsync(string cveId, string summary, string model, CancellationToken ct = default) { Saved[cveId] = (summary, model); return Task.CompletedTask; }

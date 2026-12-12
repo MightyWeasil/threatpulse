@@ -31,8 +31,14 @@ public static partial class Prompts
     public static JsonObject CveSchema() => new()
     {
         ["type"] = "object",
-        ["properties"] = new JsonObject { ["summary"] = new JsonObject { ["type"] = "string" } },
-        ["required"] = new JsonArray("summary"),
+        ["properties"] = new JsonObject
+        {
+            ["summary"] = new JsonObject { ["type"] = "string" },
+            // Empty string when the text does not state one (keeps strict-schema providers happy: all properties required).
+            ["fixed_version"] = new JsonObject { ["type"] = "string" },
+            ["kb"] = new JsonObject { ["type"] = "string" },
+        },
+        ["required"] = new JsonArray("summary", "fixed_version", "kb"),
         ["additionalProperties"] = false,
     };
 
@@ -90,7 +96,43 @@ public static partial class Prompts
 
     public static string CveUserPrompt(CveRecord c) =>
         CveData(c) + "\n\nWrite the \"summary\" as 2 to 3 plain sentences: (1) what product is affected, (2) what an attacker can do with it, " +
-        "(3) what the reader should do (patch, mitigate, or monitor). No markdown, no bullet points, no preamble.";
+        "(3) what the reader should do (patch, mitigate, or monitor). No markdown, no bullet points, no preamble. " +
+        "Also set \"fixed_version\" to the first fixed version ONLY if the text explicitly states one (e.g. \"fixed in 16.1.1\", \"before 2.4.58\" means 2.4.58), else an empty string; " +
+        "and \"kb\" to a Microsoft KB article id (the letters KB plus digits) ONLY if the text itself mentions one, else an empty string. Never guess either.";
+
+    [GeneratedRegex(@"^\d+(\.\d+)+([-_+.]?[A-Za-z][A-Za-z0-9]{0,9}|-\d{1,3})?$")]
+    private static partial Regex VersionRegex();
+
+    [GeneratedRegex(@"^KB\d{6,8}$")]
+    private static partial Regex KbRegex();
+
+    /// <summary>Format check only: digits and dots with an optional short suffix (16.1.1, 9.4.2-h1, 2.0.0a). Null if not version-like.</summary>
+    public static string? CleanFixedVersion(string? v)
+    {
+        var t = (v ?? "").Trim().TrimStart('v', 'V').Trim().TrimEnd('.', ',', ';');
+        return t.Length is > 0 and <= 40 && VersionRegex().IsMatch(t) ? t : null;
+    }
+
+    public static string? CleanKb(string? v)
+    {
+        var t = (v ?? "").Trim().Replace(" ", "").ToUpperInvariant();
+        return KbRegex().IsMatch(t) ? t : null;
+    }
+
+    /// <summary>True when the version (or KB id) occurs in the CVE's own text as a whole token (so it was not invented).</summary>
+    public static bool VersionAppearsIn(CveRecord c, string version)
+    {
+        var hay = string.Join('\n', c.Description, c.Title, c.KevRequiredAction);
+        return Regex.IsMatch(hay, @"(?<![\w.])" + Regex.Escape(version) + @"(?![\w]|\.\d)");
+    }
+
+    /// <summary>The validated "Recommended Action" line from an AI result, or null (version wins over KB).</summary>
+    public static string? RecommendedActionFromAi(CveRecord c, CveSummaryResult r)
+    {
+        if (CleanFixedVersion(r.FixedVersion) is { } v && VersionAppearsIn(c, v)) return $"Install version {v} or later";
+        if (CleanKb(r.Kb) is { } kb && VersionAppearsIn(c, kb)) return $"Install update {kb}";
+        return null;
+    }
 
     public static string NewsUserPrompt(NewsItem n) =>
         NewsData(n) + "\n\nReturn JSON with: \"summary\" (1 to 2 plain sentences stating what happened and why it matters), " +
