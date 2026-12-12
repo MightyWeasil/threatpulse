@@ -54,6 +54,26 @@ public sealed class ClaudeCodeSummarizer : TextModelSummarizer
 
     private static string Short(string s) => s.Length > 300 ? s[..300] : s;
 
+    /// <summary>
+    /// The `claude` CLI: PATH first, then the standard install folders. ThreatPulse may have started (at sign-in) before
+    /// Claude Code was installed, so its PATH can be stale.
+    /// </summary>
+    public static string? FindClaude()
+    {
+        if (FindOnPath("claude") is { } onPath) return onPath;
+        if (!OperatingSystem.IsWindows()) return null;
+        var home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+        var local = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+        var roaming = Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData);
+        string[] candidates =
+        [
+            Path.Combine(home, ".local", "bin", "claude.exe"),            // native installer (irm https://claude.ai/install.ps1 | iex)
+            Path.Combine(local, "Microsoft", "WinGet", "Links", "claude.exe"), // winget install Anthropic.ClaudeCode
+            Path.Combine(roaming, "npm", "claude.cmd"),                    // npm install -g @anthropic-ai/claude-code
+        ];
+        return candidates.FirstOrDefault(File.Exists);
+    }
+
     /// <summary>Find an executable on PATH (also .cmd/.exe on Windows).</summary>
     public static string? FindOnPath(string name)
     {
@@ -73,7 +93,8 @@ public sealed class ClaudeCodeSummarizer : TextModelSummarizer
 
     private async Task<CommandResult> DefaultRun(IReadOnlyList<string> args, string? stdin, TimeSpan timeout, CancellationToken ct)
     {
-        var exe = _executable ?? FindOnPath("claude") ?? throw new FileNotFoundException("The `claude` command was not found on PATH.");
+        var exe = _executable ?? FindClaude() ?? throw new FileNotFoundException(
+            "Claude Code isn't installed. The Claude desktop app doesn't include it: install Claude Code (see Settings), run `claude` once to sign in, then press Test again.");
         var psi = new ProcessStartInfo(exe)
         {
             UseShellExecute = false, CreateNoWindow = true,
