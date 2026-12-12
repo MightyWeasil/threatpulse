@@ -55,7 +55,13 @@ public class LiveEngineTests(ITestOutputHelper output)
 
         // Raw call: confirm no thinking leaks into the response.
         var rawBody = LocalSummarizer.BuildBody(new(AiJob.CveSummary, Prompts.SystemPrompt, "Say hello in five words.", 100), model.Id);
-        using var raw = await http.PostAsync(new Uri(engine.BaseUrl!, "v1/chat/completions"), new StringContent(rawBody.ToJsonString(), Encoding.UTF8, "application/json"));
+        // Without the per-start key the server must refuse.
+        using (var anon = await http.PostAsync(new Uri(engine.BaseUrl!, "v1/chat/completions"), new StringContent(rawBody.ToJsonString(), Encoding.UTF8, "application/json")))
+            Assert.Equal(System.Net.HttpStatusCode.Unauthorized, anon.StatusCode);
+        using var rawReq = new HttpRequestMessage(HttpMethod.Post, new Uri(engine.BaseUrl!, "v1/chat/completions"))
+            { Content = new StringContent(rawBody.ToJsonString(), Encoding.UTF8, "application/json") };
+        rawReq.Headers.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", engine.ApiKey);
+        using var raw = await http.SendAsync(rawReq);
         var rawJson = JsonNode.Parse(await raw.Content.ReadAsStringAsync())!;
         var msg = rawJson["choices"]![0]!["message"]!;
         output.WriteLine("raw message: " + msg.ToJsonString());

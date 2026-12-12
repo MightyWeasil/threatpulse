@@ -54,6 +54,7 @@ public sealed class LlamaServerEngine : ILocalEngine
 
     public EngineState State => _state;
     public Uri? BaseUrl { get; private set; }
+    public string? ApiKey { get; private set; }
     public ModelInfo? LoadedModel { get; private set; }
     public event EventHandler<EngineState>? StateChanged;
 
@@ -117,10 +118,13 @@ public sealed class LlamaServerEngine : ILocalEngine
             SetState(EngineState.Starting);
             _stopRequested = false;
             var port = GetFreePort();
+            ApiKey = Convert.ToHexString(System.Security.Cryptography.RandomNumberGenerator.GetBytes(24));
             var psi = BuildStartInfo(server, modelPath, port);
+            psi.ArgumentList.Add("--api-key"); psi.ArgumentList.Add(ApiKey);
             OpenLog();
-            _log.LogInformation("Starting llama-server: {Args}", string.Join(' ', psi.ArgumentList));
-            WriteLog($"=== start {DateTime.Now:O} {server} {string.Join(' ', psi.ArgumentList)}");
+            var shown = string.Join(' ', psi.ArgumentList).Replace(ApiKey, "***");
+            _log.LogInformation("Starting llama-server: {Args}", shown);
+            WriteLog($"=== start {DateTime.Now:O} {server} {shown}");
 
             var proc = new Process { StartInfo = psi, EnableRaisingEvents = true };
             proc.OutputDataReceived += (_, e) => OnLine(e.Data);

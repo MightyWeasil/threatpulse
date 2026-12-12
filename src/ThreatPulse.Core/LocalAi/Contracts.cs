@@ -57,6 +57,8 @@ public interface ILocalEngine : IAsyncDisposable
 {
     EngineState State { get; }
     Uri? BaseUrl { get; }
+    /// <summary>Per-start random bearer key the server requires, so other local programs and web pages can't use it.</summary>
+    string? ApiKey => null;
     ModelInfo? LoadedModel { get; }
     event EventHandler<EngineState>? StateChanged;
     Task StartAsync(ModelInfo model, CancellationToken ct = default);

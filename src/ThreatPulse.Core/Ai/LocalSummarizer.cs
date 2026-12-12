@@ -68,7 +68,9 @@ public sealed class LocalSummarizer : TextModelSummarizer
         using var cts = CancellationTokenSource.CreateLinkedTokenSource(ct);
         cts.CancelAfter(RequestTimeout);
         using var content = new StringContent(body.ToJsonString(), Encoding.UTF8, "application/json");
-        using var resp = await _http.PostAsync(new Uri(baseUrl, "v1/chat/completions"), content, cts.Token).ConfigureAwait(false);
+        using var req = new HttpRequestMessage(HttpMethod.Post, new Uri(baseUrl, "v1/chat/completions")) { Content = content };
+        if (_engine.ApiKey is { } key) req.Headers.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", key);
+        using var resp = await _http.SendAsync(req, cts.Token).ConfigureAwait(false);
         var text = await resp.Content.ReadAsStringAsync(cts.Token).ConfigureAwait(false);
         if (!resp.IsSuccessStatusCode) throw new HttpRequestException($"llama-server returned {(int)resp.StatusCode}: {Trim(text)}");
         var node = JsonNode.Parse(text);
