@@ -25,7 +25,14 @@ public interface ICveRepository
     Task MarkReadAsync(string cveId, bool read, CancellationToken ct = default);
     Task SetPinnedAsync(string cveId, bool pinned, CancellationToken ct = default);
     Task<int> CountUnreadCriticalAsync(CancellationToken ct = default);
+    /// <summary>Most frequent vendors in the database (for watchlist suggestions), most common first.</summary>
+    Task<IReadOnlyList<VendorCount>> GetTopVendorsAsync(int limit, CancellationToken ct = default)
+        => Task.FromResult<IReadOnlyList<VendorCount>>([]);
+    /// <summary>Saves a recommended action (used by the AI fallback). Never overwrites a non-AI source.</summary>
+    Task SetRecommendedActionAsync(string cveId, string action, string source, CancellationToken ct = default) => Task.CompletedTask;
 }
+
+public sealed record VendorCount(string Vendor, int Count);
 
 public interface INewsRepository
 {

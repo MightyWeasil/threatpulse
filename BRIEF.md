@@ -63,3 +63,18 @@ Network is open (NuGet, GitHub, NVD, CISA, FIRST, Hugging Face). Package version
 - App TFM: plain `net10.0`; when publishing with `-r win-x64` (or `-p:UseWindowsTfm=true`) it switches to `net10.0-windows10.0.19041.0`
   (EnableWindowsTargeting) so `WindowsToastNotifier` (Microsoft.Toolkit.Uwp.Notifications) compiles in.
 - Screenshots: `dotnet test tests/ThreatPulse.App.Tests --artifacts-path /tmp/art-x` writes PNGs to `artifacts/screens/`.
+
+
+## Round 2 (backlog, Dec 2026) – see BACKLOG.md for the items
+New/changed contracts (already in the code): `CveRecord.RecommendedAction/RecommendedActionSource/FixedVersions`, `FixedVersion` record,
+`FeedQuery.Severities`, `ICveRepository.GetTopVendorsAsync/SetRecommendedActionAsync` (default no-op bodies – Data implements them),
+`AiProviderKind` cloud values (OpenAI, DeepSeek, Gemini, Mistral, OpenRouter), `LocalEngineMode`, `IFullscreenDetector`,
+`EngineState.Paused`, new `AppSettings` fields (PauseAiWhileGaming, UseGpuForLocalAi, LocalEngineMode + Own*/Ollama*/External*,
+CloudModels, ExploitedColumnWidths, UpdateRepoUrl, AutoCheckUpdates), `SecretNames.ProviderKey(kind)` / `ExternalLocalApiKey`.
+
+Agreed new class names:
+| Area | Classes |
+| --- | --- |
+| Data/Feeds | `MsrcClient` (Microsoft CVRF API → KB + fixed builds), `RecommendedActions` (static builder from CVE JSON 5 / NVD / MSRC / KEV), schema v2 migration |
+| AI | `OpenAiCompatibleSummarizer(AiProviderKind, HttpClient, AppSettings, ISecretStore)`, `CloudProviderCatalog` (static: base URL, default model, key page URL, display name per kind), `OllamaClient` (`ListModelsAsync(url)`), `ExternalEngine : ILocalEngine`, `LocalEngineSwitch : ILocalEngine` (delegates per `LocalEngineMode`; this is what DI registers as ILocalEngine), `WindowsFullscreenDetector : IFullscreenDetector` (+ `NeverBusyDetector`), `GamingGuard` (polls the detector every 10 s; event `BusyChanged(bool)`; unloads the engine when busy) |
+| App | `UpdateService` (Velopack `UpdateManager` + `GithubSource`), UI for all items |

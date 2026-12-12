@@ -1,6 +1,7 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using ThreatPulse.Core.Ai;
+using ThreatPulse.Core.LocalAi;
 
 namespace ThreatPulse.Core;
 
@@ -25,7 +26,25 @@ public sealed class AppSettings
     public string ClaudeBriefingModel { get; set; } = "claude-sonnet-5-5";
     public string? ActiveModelId { get; set; }
     public bool PauseAiOnBattery { get; set; } = true;
-    public int EngineIdleUnloadMinutes { get; set; } = 10;
+    public int EngineIdleUnloadMinutes { get; set; } = 2;
+    /// <summary>Unload the local model and hold summaries/toasts while a game or full-screen app is in front.</summary>
+    public bool PauseAiWhileGaming { get; set; } = true;
+    /// <summary>false = run the bundled model on the CPU only (--n-gpu-layers 0), leaving the GPU to games.</summary>
+    public bool UseGpuForLocalAi { get; set; } = true;
+    public LocalEngineMode LocalEngineMode { get; set; } = LocalEngineMode.Bundled;
+    public string? OwnLlamaServerPath { get; set; }
+    public string? OwnModelPath { get; set; }
+    public string OllamaUrl { get; set; } = "http://127.0.0.1:11434";
+    public string? OllamaModel { get; set; }
+    public string? ExternalUrl { get; set; } = "http://127.0.0.1:1234/v1";
+    public string? ExternalModel { get; set; }
+    /// <summary>Model name per cloud provider (editable; defaults come from the provider catalog).</summary>
+    public Dictionary<AiProviderKind, string> CloudModels { get; set; } = new();
+    /// <summary>"Exploited now" column widths in pixels, by column key.</summary>
+    public Dictionary<string, double> ExploitedColumnWidths { get; set; } = new();
+    /// <summary>GitHub repo URL that hosts Velopack releases, e.g. https://github.com/user/threatpulse. Null = updates off.</summary>
+    public string? UpdateRepoUrl { get; set; }
+    public bool AutoCheckUpdates { get; set; } = true;
     public List<string> DisabledFeeds { get; set; } = [];
     public bool FirstRunComplete { get; set; }
     /// <summary>Model id we last suggested upgrading to (so the suggestion is shown once per model).</summary>
@@ -67,4 +86,6 @@ public static class SecretNames
 {
     public const string ClaudeApiKey = "ThreatPulse/ClaudeApiKey";
     public const string NvdApiKey = "ThreatPulse/NvdApiKey";
+    public const string ExternalLocalApiKey = "ThreatPulse/ExternalLocalApiKey";
+    public static string ProviderKey(Ai.AiProviderKind kind) => $"ThreatPulse/ApiKey/{kind}";
 }

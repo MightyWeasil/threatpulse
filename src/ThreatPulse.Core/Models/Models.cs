@@ -44,7 +44,16 @@ public sealed class CveRecord
     public string? SummaryModel { get; set; }
     public bool IsRead { get; set; }
     public bool IsPinned { get; set; }
+    /// <summary>One line, e.g. "Install version 16.1.1 or higher" or "Install update KB5071234". Null if unknown.</summary>
+    public string? RecommendedAction { get; set; }
+    /// <summary>Where RecommendedAction came from: "cna", "nvd", "msrc", "kev" or "ai" (AI-extracted: show "verify").</summary>
+    public string? RecommendedActionSource { get; set; }
+    /// <summary>Per affected product: first fixed version and/or KB article. Stored as JSON in the database.</summary>
+    public List<FixedVersion> FixedVersions { get; set; } = [];
 }
+
+/// <summary>Fix information for one affected product. FixedIn = first non-affected version; Kb = e.g. "KB5071234".</summary>
+public sealed record FixedVersion(string Vendor, string Product, string? FixedIn, string? Kb = null, string? Note = null);
 
 public sealed class NewsItem
 {
@@ -99,4 +108,6 @@ public sealed record FeedQuery(
     string? Search = null,
     DateTimeOffset? Since = null,
     int Limit = 200,
-    int Offset = 0);
+    int Offset = 0,
+    /// <summary>When set, only these severities are returned (any combination); overrides MinSeverity.</summary>
+    IReadOnlySet<Severity>? Severities = null);

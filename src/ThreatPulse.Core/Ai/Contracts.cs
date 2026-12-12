@@ -4,7 +4,12 @@ namespace ThreatPulse.Core.Ai;
 
 public enum AiJob { CveSummary, NewsSummary, Briefing, Ask }
 
-public enum AiProviderKind { Local, ClaudeApi, ClaudeCode }
+public enum AiProviderKind
+{
+    Local, ClaudeApi, ClaudeCode,
+    // OpenAI-compatible cloud APIs (API key per provider in ISecretStore, name "ThreatPulse/ApiKey/{kind}")
+    OpenAI, DeepSeek, Gemini, Mistral, OpenRouter,
+}
 
 public sealed record CveSummaryResult(string Summary, string Model);
 

@@ -50,7 +50,27 @@ public interface IModelStore
     void SetActive(ModelInfo model);
 }
 
-public enum EngineState { Stopped, Starting, Ready, Failed }
+public enum EngineState { Stopped, Starting, Ready, Failed, Paused }
+
+/// <summary>Which local AI backend to use.</summary>
+public enum LocalEngineMode
+{
+    /// <summary>The bundled llama-server.exe with a catalog model (default).</summary>
+    Bundled,
+    /// <summary>User's Ollama (default http://127.0.0.1:11434), model picked from its installed list.</summary>
+    Ollama,
+    /// <summary>User's own llama-server.exe and .gguf file, started and stopped by ThreatPulse.</summary>
+    OwnLlamaCpp,
+    /// <summary>Any already-running OpenAI-compatible local server (LM Studio http://127.0.0.1:1234/v1, a running llama-server, vLLM...).</summary>
+    ExternalUrl,
+}
+
+/// <summary>Detects when the user is gaming or in a full-screen app, so AI work and toasts can be held back.</summary>
+public interface IFullscreenDetector
+{
+    /// <summary>True while a full-screen Direct3D app, presentation mode or "busy" (full-screen) app is in front.</summary>
+    bool IsBusy();
+}
 
 /// <summary>Runs the bundled llama-server.exe on 127.0.0.1 and exposes its OpenAI-compatible base URL.</summary>
 public interface ILocalEngine : IAsyncDisposable
