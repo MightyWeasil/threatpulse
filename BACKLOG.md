@@ -1,5 +1,18 @@
 # ThreatPulse backlog
 
+## Next update (v0.3.1), requested 12 Dec 2026 after testing v0.3.0
+1. **Rename the "AI model" settings menu to "Local AI Model"** (left sub-nav entry and the section heading).
+   - Code: `ViewModels/SettingsViewModel.Navigation.cs` (section names), `Views/Settings/AiModelSection.axaml` (heading).
+2. **"Which AI handles each task" at the bottom of both AI menus.** Show the routing block (CVE summaries, News summaries, Daily briefing, Ask AI → Local / Claude Code / Claude API / OpenAI / ...) at the bottom of **Local AI Model** and of **Cloud AI**, both editing the same settings.
+   - Code: move the routing XAML out of `Views/Settings/CloudAiSection.axaml` into a shared `Views/Settings/AiRoutingPanel.axaml` UserControl (DataContext = SettingsViewModel, same `Routing` rows incl. the Claude Code usage warnings) and place it at the end of both `AiModelSection.axaml` and `CloudAiSection.axaml`. Both instances bind the same view-model rows, so a change in one shows in the other.
+   - Update screenshot tests for both sections.
+
+## Done
+- v0.2.0 (12 Dec 2026): items 0-8 below (gaming pause/FPS fix, tooltips, watchlist chips, resizable Exploited columns, GitHub auto-updates, cloud providers, "Use my own" local model, severity checkboxes, Recommended action).
+- v0.3.0 (12 Dec 2026): custom news feeds, alert bell + feed marker + sound, SMTP email alerts, Ollama empty-output fix, Live feed sort, Settings split into sections, Claude Code tile with installer and usage disclaimer.
+
+---
+## Earlier items (all done)
 Requested 12 Dec 2026 after testing v0.1.5. Notes say where in the code each change goes.
 
 ## 0. FIRST PRIORITY: games capped around 140 fps while ThreatPulse runs in the background
