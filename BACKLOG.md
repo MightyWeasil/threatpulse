@@ -2,6 +2,24 @@
 
 Requested 12 Dec 2026 after testing v0.1.5. Notes say where in the code each change goes.
 
+## 0. FIRST PRIORITY: games capped around 140 fps while ThreatPulse runs in the background
+Reported 12 Dec 2026 (RTX 4080, XG27AQWMG monitor). Frame rate / refresh seems stuck near 140 fps with ThreatPulse open in the background.
+
+Evidence so far: the local AI engine (`llama-server.exe`, Vulkan, model in GPU memory) starts on the GPU whenever a refresh brings new items to summarise. The log shows it starting at 15:40, and it then stays loaded for 10 min (`EngineIdleUnloadMinutes`) before unloading.
+
+Suspects, in order:
+1. **Local AI on the GPU** competing with the game (GPU time + ~2 GB VRAM + a Vulkan context). Test: game with ThreatPulse running vs. Settings → AI routing off / engine unloaded.
+2. **Avalonia window rendering every frame:** a running animation (sync spinner, progress bar, notification fade) keeps the compositor busy at the display rate even when the window is behind the game. Test: game with ThreatPulse hidden to tray vs. minimised vs. window open behind the game.
+3. **GPU-accelerated window composition interfering with G-Sync / flip model** of the game (windowed/borderless games especially). Test: start with software rendering (`Win32PlatformOptions { RenderingMode = [Win32RenderingMode.Software] }`) and compare.
+
+Fixes to build:
+- **Pause local AI while gaming / full screen:** detect with `SHQueryUserNotificationState` (`QUNS_RUNNING_D3D_FULL_SCREEN`, `QUNS_BUSY`, `QUNS_PRESENTATION_MODE`) and, optionally, a high GPU load from another process. Unload the engine immediately when a game starts; resume summaries afterwards. Settings toggle "Pause AI while gaming or full screen" (on by default).
+- **Shorter idle unload** (e.g. 2 min) and an option "Run local AI on CPU only" (`--n-gpu-layers 0`) for people who game a lot.
+- **Lower engine priority:** start `llama-server` with BelowNormal process priority.
+- **Stop all UI animations/timers when the window is hidden, minimised or not visible**; make sure nothing redraws while in the tray.
+- **Suppress toasts during full-screen games** (same detection), queue them for later.
+- Verify with a frame counter (e.g. NVIDIA overlay / PresentMon) in each of the three test states above.
+
 ## 1. Hover info for terms and controls
 Tooltips on most things, especially acronyms: CVE, CVSS, EPSS, KEV / "Exploited", CWE, NVD, CPE, severity pills, "Summary pending", model tiers.
 - Add `ToolTip.Tip` in `src/ThreatPulse.App/Views/*.axaml`; keep the texts in one resource file (e.g. `Styles/Glossary.axaml`) so wording is consistent.
