@@ -24,7 +24,8 @@ public sealed record ModelInfo(
     long SizeBytes,
     string Sha256,
     long MinRamBytes,
-    long MinVramBytes);      // 0 = CPU is fine
+    long MinVramBytes,       // 0 = CPU is fine
+    bool IsHidden = false);  // hidden models (Tiny test model) are never offered as a tier
 
 public interface IModelCatalog
 {
@@ -62,4 +63,14 @@ public interface ILocalEngine : IAsyncDisposable
     Task StopAsync();
     /// <summary>Start lazily if stopped (idle-unloaded). Throws if no model is installed.</summary>
     Task EnsureRunningAsync(CancellationToken ct = default);
+    /// <summary>Reset the idle-unload timer.</summary>
+    void Touch() { }
+    /// <summary>Mark a request as in flight (prevents idle unload); dispose when done.</summary>
+    IDisposable BeginRequest() => NullScope.Instance;
+}
+
+internal sealed class NullScope : IDisposable
+{
+    public static readonly NullScope Instance = new();
+    public void Dispose() { }
 }

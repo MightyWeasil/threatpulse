@@ -42,3 +42,16 @@ Network is open (NuGet, GitHub, NVD, CISA, FIRST, Hugging Face). Package version
 - Respect NVD pacing (6 s between requests without key, 0.6 s with key) and back off on 403/429/503.
 - Keep classes small and testable; inject `HttpClient`, use `TimeProvider` where time matters.
 - Don't touch files outside your area except: `Directory.Packages.props` (add-only) and this brief (add-only notes).
+
+## Notes from the LocalAi/Ai agent
+- Models: unsloth Qwen3.5 Q4_K_M GGUFs (no official `Qwen/*-GGUF` repos exist); `ModelCatalog.Tiny` (0.8B) is a hidden test model (`ModelInfo.IsHidden`), not in `All`.
+- `ModelStore(string modelsDir | AppPaths, ModelCatalog, HttpClient, AppSettings, Action<AppSettings>? persist)`; `LlamaServerEngine(AppSettings, IModelStore, AppPaths, string? serverPath = null, ...)`.
+- `LocalSummarizer(ILocalEngine, HttpClient, IModelStore?)`, `ClaudeApiSummarizer(HttpClient, AppSettings, ISecretStore)`, `ClaudeCodeSummarizer(AppSettings)`, `SummarizerRouter(AppSettings, IEnumerable<ISummarizer>)` (needs a Local one), `SummaryWorker(ICveRepository, INewsRepository, ISummarizerRouter, AppSettings, Func<bool>? isOnBattery)`, `BriefingService(ICveRepository, INewsRepository, IBriefingRepository, ISummarizerRouter)`.
+- `tools/fetch-engine.(sh|ps1)` fills `src/ThreatPulse.App/engine/` (llama-server.exe + CPU backends + ggml-vulkan.dll). The App csproj should copy `engine/**` to output as `engine/`.
+- Live test: `THREATPULSE_LIVE=1 dotnet test ... --filter Category=Live` (needs `tools/fetch-engine.sh --linux`).
+
+## Notes from Data/Feeds/Sync/Alerts
+- `NvdClient(HttpClient, Func<string?> apiKey, ILogger<NvdClient>? = null, Func<TimeSpan,CancellationToken,Task>? delay = null)`.
+- `SyncEngine(ICveListClient, INvdClient, IKevClient, IEpssClient, IRssClient, ICveRepository, INewsRepository, IKeyValueStore, Func<AppSettings>, TimeProvider? = null, ILogger<SyncEngine>? = null, IReadOnlyList<FeedSource>? = null)`; `SyncScheduler(ISyncRunner, Func<AppSettings>, TimeProvider? = null, ILogger<SyncScheduler>? = null)`; `AlertEngine(Func<AppSettings>)` or `(AppSettings)`.
+- `AlertEngine.Evaluate` compares quiet hours with `now.TimeOfDay`: pass `DateTimeOffset.Now` (local).
+- Live smoke tests: `THREATPULSE_LIVE=1 dotnet test ... --filter Category=Live`.
