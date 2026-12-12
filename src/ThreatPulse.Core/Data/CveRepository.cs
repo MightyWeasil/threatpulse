@@ -146,7 +146,7 @@ public sealed class CveRepository : ICveRepository
     {
         await using var c = _db.Open();
         return (await c.QueryAsync<CveRecord>(
-            // Only recent, important items: KEV additions in the last 90 days, or High/Critical CVEs published in the last 30 days.
+            // Only recent, important items: KEV additions in the last 30 days, or High/Critical CVEs published in the last 3 days.
             // Older catalog entries keep their source description and get summarised on demand.
             "SELECT * FROM cves WHERE Summary IS NULL AND Description <> '' AND " +
             "((InKev = 1 AND KevDateAdded >= @kevSince) OR (Severity >= 3 AND Published >= @since)) " +
@@ -154,8 +154,8 @@ public sealed class CveRepository : ICveRepository
             new
             {
                 limit,
-                kevSince = DateOnly.FromDateTime(DateTime.UtcNow.AddDays(-90)).ToString("yyyy-MM-dd"),
-                since = DbConvert.ToDb(DateTimeOffset.UtcNow.AddDays(-30)),
+                kevSince = DateOnly.FromDateTime(DateTime.UtcNow.AddDays(-30)).ToString("yyyy-MM-dd"),
+                since = DbConvert.ToDb(DateTimeOffset.UtcNow.AddDays(-3)),
             })).AsList();
     }
 

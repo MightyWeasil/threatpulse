@@ -56,12 +56,14 @@ public class SummaryWorkerTests
     private static SummarizerRouter Router(FakeSummarizer local) => new(new AppSettings(), [local]);
 
     [Fact]
-    public async Task Processes_cves_then_news_and_saves()
+    public async Task Processes_one_batch_of_each_per_call_and_saves()
     {
         var cves = new FakeCves { Pending = [new() { CveId = "CVE-2025-1" }, new() { CveId = "CVE-2025-2" }] };
         var news = new FakeNews { Pending = [new() { Id = 7, Url = "u", Source = "s", Title = "t" }] };
         var w = new SummaryWorker(cves, news, Router(new FakeSummarizer(AiProviderKind.Local, "m")), new AppSettings(), () => false) { BatchSize = 1 };
-        Assert.Equal(3, await w.ProcessPendingAsync());
+        Assert.Equal(2, await w.ProcessPendingAsync()); // 1 CVE + 1 news (batch size 1)
+        Assert.Equal(1, await w.ProcessPendingAsync()); // the remaining CVE
+        Assert.Equal(0, await w.ProcessPendingAsync());
         Assert.Equal("sum CVE-2025-2", cves.Saved["CVE-2025-2"].Summary);
         Assert.Equal("malware", news.Saved[7].Tags);
         Assert.Equal(["CVE-2024-0001"], news.Saved[7].Cves);

@@ -126,7 +126,7 @@ public class ScreenshotTests
     public async Task Feed_filters_and_paging_work()
     {
         var paths = new AppPaths(Path.Combine(Path.GetTempPath(), "tp-ui-" + Guid.NewGuid().ToString("N")));
-        await using var sp = AppHost.Build(paths, new AppSettings { FirstRunComplete = true }, new AppHostOptions { EnableOsToasts = false });
+        await using var sp = AppHost.Build(paths, new AppSettings { FirstRunComplete = true }, new AppHostOptions { EnableOsToasts = false, UseDesignData = true });
         var feed = sp.GetRequiredService<LiveFeedViewModel>();
         await feed.ActivateAsync();
         Assert.Contains(feed.Items, i => i.IsCve);

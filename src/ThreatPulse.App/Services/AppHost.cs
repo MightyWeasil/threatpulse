@@ -9,6 +9,7 @@ using ThreatPulse.Core.LocalAi;
 using ThreatPulse.Core.Alerts;
 using ThreatPulse.Core.Feeds;
 using ThreatPulse.Core.Sync;
+using ThreatPulse.Core.Secrets;
 #endif
 
 namespace ThreatPulse.App.Services;
@@ -101,34 +102,71 @@ public static class AppHost
 #if REAL_SERVICES
     private static void AddRealServices(IServiceCollection s, AppPaths paths)
     {
-        s.AddSingleton<HttpClient>(_ => new HttpClient { DefaultRequestHeaders = { { "User-Agent", "ThreatPulse/0.1" } } });
-        s.AddSingleton<IDatabase>(_ => new SqliteDatabase(paths.DatabasePath));
-        s.AddSingleton<ICveRepository, CveRepository>();
-        s.AddSingleton<INewsRepository, NewsRepository>();
-        s.AddSingleton<IWatchlistRepository, WatchlistRepository>();
-        s.AddSingleton<IBriefingRepository, BriefingRepository>();
-        s.AddSingleton<IKeyValueStore, KeyValueStore>();
+        const string ua = "ThreatPulse/0.1 (+desktop app)";
+        // Feeds: generous timeout (NVD pages are large). Models: no timeout (multi-GB). Engine: local calls.
+        var feedHttp = new HttpClient { Timeout = TimeSpan.FromMinutes(3) };
+        feedHttp.DefaultRequestHeaders.UserAgent.ParseAdd(ua);
+        var modelHttp = new HttpClient { Timeout = Timeout.InfiniteTimeSpan };
+        modelHttp.DefaultRequestHeaders.UserAgent.ParseAdd(ua);
+        var aiHttp = new HttpClient { Timeout = TimeSpan.FromMinutes(5) };
+        aiHttp.DefaultRequestHeaders.UserAgent.ParseAdd(ua);
+
+        var db = new SqliteDatabase(paths.DatabasePath);
+        db.InitializeAsync().GetAwaiter().GetResult(); // schema must exist before the first view queries
+        s.AddSingleton<IDatabase>(db);
+        s.AddSingleton<ICveRepository>(new CveRepository(db));
+        s.AddSingleton<INewsRepository>(new NewsRepository(db));
+        s.AddSingleton<IWatchlistRepository>(new WatchlistRepository(db));
+        s.AddSingleton<IBriefingRepository>(new BriefingRepository(db));
+        s.AddSingleton<IKeyValueStore>(new KeyValueStore(db));
         s.AddSingleton<ISecretStore>(_ => OperatingSystem.IsWindows() ? new WindowsCredentialStore() : new MemorySecretStore());
+
+        // Local AI
         s.AddSingleton<IHardwareProbe, WindowsHardwareProbe>();
-        s.AddSingleton<IModelCatalog, ModelCatalog>();
-        s.AddSingleton<IModelStore, ModelStore>();
-        s.AddSingleton<ILocalEngine, LlamaServerEngine>();
-        s.AddSingleton<ISummarizerRouter, SummarizerRouter>();
-        s.AddSingleton<BriefingService>();
+        s.AddSingleton<ModelCatalog>();
+        s.AddSingleton<IModelCatalog>(sp => sp.GetRequiredService<ModelCatalog>());
+        s.AddSingleton<IModelStore>(sp => new ModelStore(paths.ModelsDirectory, sp.GetRequiredService<ModelCatalog>(), modelHttp,
+            sp.GetRequiredService<AppSettings>(), _ => sp.GetRequiredService<SettingsService>().Save()));
+        s.AddSingleton<ILocalEngine>(sp => new LlamaServerEngine(sp.GetRequiredService<AppSettings>(), sp.GetRequiredService<IModelStore>(), paths));
+
+        // Summarisers
+        s.AddSingleton<ISummarizer>(sp => new LocalSummarizer(sp.GetRequiredService<ILocalEngine>(), aiHttp, sp.GetRequiredService<IModelStore>()));
+        s.AddSingleton<ISummarizer>(sp => new ClaudeApiSummarizer(aiHttp, sp.GetRequiredService<AppSettings>(), sp.GetRequiredService<ISecretStore>()));
+        s.AddSingleton<ISummarizer>(sp => new ClaudeCodeSummarizer(sp.GetRequiredService<AppSettings>()));
+        s.AddSingleton<ISummarizerRouter>(sp => new SummarizerRouter(sp.GetRequiredService<AppSettings>(), sp.GetServices<ISummarizer>()));
+        s.AddSingleton(sp => new SummaryWorker(sp.GetRequiredService<ICveRepository>(), sp.GetRequiredService<INewsRepository>(),
+            sp.GetRequiredService<ISummarizerRouter>(), sp.GetRequiredService<AppSettings>(), PowerStatus.IsOnBattery));
+        s.AddSingleton(sp => new BriefingService(sp.GetRequiredService<ICveRepository>(), sp.GetRequiredService<INewsRepository>(),
+            sp.GetRequiredService<IBriefingRepository>(), sp.GetRequiredService<ISummarizerRouter>()));
         s.AddSingleton<IBriefingGenerator, RealBriefingGenerator>();
-        s.AddSingleton<AlertEngine>();
-        s.AddSingleton<SyncEngine>();
-        s.AddSingleton<SyncScheduler>();
-        s.AddSingleton<SummaryWorker>();
-        s.AddSingleton<ISyncService, RealSyncService>();
+
+        // Feeds + sync
+        s.AddSingleton(sp => new SyncEngine(
+            new CveListClient(feedHttp), new NvdClient(feedHttp, () => sp.GetRequiredService<ISecretStore>().Get(SecretNames.NvdApiKey)),
+            new KevClient(feedHttp), new EpssClient(feedHttp), new RssClient(feedHttp),
+            sp.GetRequiredService<ICveRepository>(), sp.GetRequiredService<INewsRepository>(), sp.GetRequiredService<IKeyValueStore>(),
+            () => sp.GetRequiredService<AppSettings>()));
+        s.AddSingleton(sp => new SyncScheduler(sp.GetRequiredService<SyncEngine>(), () => sp.GetRequiredService<AppSettings>()));
+        s.AddSingleton(sp => new AlertEngine(() => sp.GetRequiredService<AppSettings>()));
+        s.AddSingleton<RealSyncService>();
+        s.AddSingleton<ISyncService>(sp => sp.GetRequiredService<RealSyncService>());
     }
 
-    /// <summary>Runs after the UI is up: creates the DB schema and starts schedulers/workers.</summary>
-    public static async Task StartBackgroundAsync(IServiceProvider sp, CancellationToken ct)
+    /// <summary>Runs after the UI is up: ensures a local model, starts the sync timer and the daily briefing.</summary>
+    public static Task StartBackgroundAsync(IServiceProvider sp, CancellationToken ct)
     {
-        await sp.GetRequiredService<IDatabase>().InitializeAsync(ct);
-        sp.GetRequiredService<SyncScheduler>(); // timer + catch-up sync on start (ctor-started or via its own Start())
-        _ = sp.GetRequiredService<SummaryWorker>();
+        var settings = sp.GetRequiredService<AppSettings>();
+        var store = sp.GetRequiredService<IModelStore>();
+        var downloads = sp.GetRequiredService<ModelDownloadService>();
+        var catalog = sp.GetRequiredService<IModelCatalog>();
+        // Self-heal: if no model is installed (offline first run, deleted file) and nothing is downloading, fetch the default.
+        if (settings.FirstRunComplete && store.ActiveModel is null && !catalog.All.Any(store.IsInstalled) && !downloads.IsDownloading)
+            downloads.Start(catalog.Default);
+
+        sp.GetRequiredService<RealSyncService>(); // subscribes to engine events
+        sp.GetRequiredService<SyncScheduler>().Start(); // catch-up sync now, then every RefreshMinutes
+        _ = sp.GetRequiredService<RealSyncService>().RunDailyBriefingLoopAsync(ct);
+        return Task.CompletedTask;
     }
 #else
     private static void AddRealServices(IServiceCollection s, AppPaths paths) =>

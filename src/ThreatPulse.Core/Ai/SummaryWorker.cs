@@ -15,7 +15,7 @@ public sealed class SummaryWorker
     private readonly Func<bool> _isOnBattery;
     private readonly ILogger _log;
 
-    public int BatchSize { get; set; } = 25;
+    public int BatchSize { get; set; } = 8;
     public int MaxConsecutiveFailures { get; set; } = 3;
 
     public SummaryWorker(ICveRepository cves, INewsRepository news, ISummarizerRouter router, AppSettings settings,
@@ -35,7 +35,7 @@ public sealed class SummaryWorker
         var failedCves = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var failedNews = new HashSet<long>();
 
-        while (true)
+        for (var pass = 0; pass < 1; pass++) // one batch of each per call, so callers can refresh the UI between batches
         {
             if (ct.IsCancellationRequested || Paused) return done;
             var batch = (await _cves.GetNeedingSummaryAsync(BatchSize, ct).ConfigureAwait(false))
@@ -60,7 +60,7 @@ public sealed class SummaryWorker
             }
         }
 
-        while (true)
+        for (var pass = 0; pass < 1; pass++) // one batch of each per call, so callers can refresh the UI between batches
         {
             if (ct.IsCancellationRequested || Paused) return done;
             var batch = (await _news.GetNeedingSummaryAsync(BatchSize, ct).ConfigureAwait(false))
