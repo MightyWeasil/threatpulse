@@ -35,6 +35,18 @@
    - One-time settings migration: settings files saved by v0.1.x contain the old default `10`; on first start of the new version, change an explicit `10` to `2` unless the user picked 10 in Settings after v0.2.0 (add `SettingsVersion` to `AppSettings`; migrate when it's missing/old).
    - Show "(default)" next to "2 minutes" in the dropdown, and add a "Reset to defaults" link for the AI model section.
    - Verify on Windows that the engine really unloads after 2 minutes idle (log line "Unloading llama-server after ...") and after the summary queue drains.
+7. **First run: let the user choose the model and where to store it** (requested 13 Dec 2026). No automatic download on a new install.
+   - The first-run window gets a "Local AI model" step: the four tiers (2B / 4B / 9B / 27B) as cards with download size, disk needed, what this PC can run, and "Recommended for this PC" on the best fit (`IModelCatalog.Recommended`). Also offer "Use my own (Ollama / llama.cpp / LM Studio)" and "Skip for now – no AI summaries until I pick one".
+   - **Storage location**: shows the default folder (`%LOCALAPPDATA%\ThreatPulse\models`) with free space, and a "Change..." button (folder picker). Warn if the drive lacks space for the chosen model (+10 % margin), and if the folder is on a network drive or a OneDrive/Dropbox-synced folder (slow; sync would upload GBs).
+   - Download starts only after the user confirms; the app is usable meanwhile (status in the top bar).
+   - The offline installer (`--offline`, model bundled) still works: if a bundled model is found, preselect it ("Already included – no download") but still ask for the storage location.
+   - Upgrades from earlier versions: don't show this step again if a model is already installed.
+8. **Change where AI models are stored, from Settings** (requested 13 Dec 2026).
+   - Settings → Local AI Model: "Model folder" row with the current path, size used, free space, "Change..." and "Open folder" buttons.
+   - Changing it offers to **move** the installed models to the new folder (progress bar, cancel, verify SHA-256 after copy, then delete the old copies) or to **start empty** there. Stop the engine first; restart it after.
+   - New `AppSettings.ModelsDirectory` (null = default); `AppPaths`/`ModelStore` read it instead of the fixed path; `SeedBundledModels` and the engine use it too.
+   - Edge cases: folder not writable, drive removed/unplugged at start (show "Model folder not found – choose again", don't crash), path with non-ASCII characters (llama-server must still open it), same folder chosen again.
+   - Tests: ModelStore with a custom folder, move with hash check, missing-folder handling.
 
 ## Done
 - v0.2.0 (12 Dec 2026): items 0-8 below (gaming pause/FPS fix, tooltips, watchlist chips, resizable Exploited columns, GitHub auto-updates, cloud providers, "Use my own" local model, severity checkboxes, Recommended action).
