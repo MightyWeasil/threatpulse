@@ -17,6 +17,20 @@
    - Add a GitHub issue form `.github/ISSUE_TEMPLATE/bug_report.yml` with the same fields so reports filed directly on GitHub look the same, and `config.yml` pointing feature requests to Discussions or a separate template.
    - Also reachable from: the tray menu ("Report a bug..."), and the "Copy details" link after an AI failure (pre-fills the form with that error).
    - Code: `Views/Settings/ReportBugSection.axaml`, `ViewModels/SettingsViewModel.ReportBug.cs`, a `DiagnosticsCollector` + `Redactor` in Core (unit-test the redaction with fake keys/paths), navigation entry in `SettingsViewModel.Navigation.cs`.
+4. **CVE page layout for actively exploited CVEs** (requested 13 Dec 2026). When a CVE opened from the Live feed is in CISA KEV, the page order must be:
+   1. the **"Actively exploited"** banner (date added to KEV, ransomware use, CISA due date) – the only thing above the summary;
+   2. the **AI summary** (with model name, or "Summarise now" if there is none yet);
+   3. then everything else as today: header details (ID, CVSS, EPSS, vendor/product), Recommended action / Fix section, description, CVSS vector, references, related news, Ask AI.
+   - For CVEs that aren't actively exploited: keep the AI summary as the first content block under the ID/title line (confirm with the user if unsure).
+   - Code: `Views/CveDetailView.axaml` (reorder blocks; move the KEV pill into a full-width banner), `ViewModels/CveDetailViewModel.cs`. Update the `detail` screenshot tests (KEV and non-KEV).
+5. **Mark as read / Hide on Live feed CVE entries** (requested 13 Dec 2026).
+   - **Right-click menu** on each CVE card (and keyboard: Menu key / Shift+F10): **Mark as read** (toggles to **Mark as unread**), **Hide** (toggles to **Unhide** when shown via Show hidden), plus Open, Copy CVE ID, Open in NVD.
+   - **Mark as read**: the card stays in the list but is greyed out (reduced opacity, no unread dot, no alert marker). Uses the existing `IsRead` column (`ICveRepository.MarkReadAsync`).
+   - **Hide**: the card disappears from the Live feed (and Exploited now, if hidden there). New `IsHidden` column on `cves` (schema v3 migration, in place), `ICveRepository.SetHiddenAsync(id, bool)`, `FeedQuery.IncludeHidden` (default false) honoured by `QueryAsync`, `GetKevAsync`, counts and the tray's unread-critical count. Hidden CVEs still raise alerts if they later become exploited (or: unhide automatically when a CVE newly enters KEV – decide; default: unhide and alert).
+   - **"Show hidden" checkbox** in the Live feed filter bar (top of page): when ticked, hidden CVEs appear with a "Hidden" tag and reduced opacity so they can be unhidden. Remembered in `AppSettings`.
+   - Bulk: "Mark all as read" button for the current filter; multi-select (Ctrl/Shift+click) with the same right-click actions is a nice-to-have.
+   - Apply the same Mark as read / Hide to **news** entries for consistency (news already has `IsRead`; add `IsHidden` to `news`).
+   - Tests: repository (hide/unhide, query filter, migration from v2), view-model (context menu commands, greyed state), screenshot of the context menu open and of Show hidden on.
 
 ## Done
 - v0.2.0 (12 Dec 2026): items 0-8 below (gaming pause/FPS fix, tooltips, watchlist chips, resizable Exploited columns, GitHub auto-updates, cloud providers, "Use my own" local model, severity checkboxes, Recommended action).
