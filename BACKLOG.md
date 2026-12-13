@@ -6,6 +6,17 @@
 2. **"Which AI handles each task" at the bottom of both AI menus.** Show the routing block (CVE summaries, News summaries, Daily briefing, Ask AI → Local / Claude Code / Claude API / OpenAI / ...) at the bottom of **Local AI Model** and of **Cloud AI**, both editing the same settings.
    - Code: move the routing XAML out of `Views/Settings/CloudAiSection.axaml` into a shared `Views/Settings/AiRoutingPanel.axaml` UserControl (DataContext = SettingsViewModel, same `Routing` rows incl. the Claude Code usage warnings) and place it at the end of both `AiModelSection.axaml` and `CloudAiSection.axaml`. Both instances bind the same view-model rows, so a change in one shows in the other.
    - Update screenshot tests for both sections.
+3. **"Report a bug" section in Settings** (requested 13 Dec 2026). A new entry in the Settings menu (between General and About):
+   - Form: short title, "What happened?", "What did you expect?", "Steps to reproduce" (optional), and a checkbox "Include diagnostic info" (on by default).
+   - Diagnostic info is gathered automatically and shown to the user before sending (read-only preview): app version, Windows version, detected RAM/GPU, local AI mode + model, AI routing, which feeds failed in the last sync, and the last ~200 lines of `threatpulse-<date>.log` + `llama-server.log`. **Redact secrets** first: API keys, SMTP password, the engine's per-start key, email addresses, user name in paths (`C:\Users\<name>` -> `C:\Users\<user>`).
+   - Send options:
+     - **"Open on GitHub"** (default): opens `https://github.com/MightyWeasil/threatpulse/issues/new` in the browser with title and body pre-filled (URL query `title`, `body`, `labels=bug`; keep the URL under ~7,000 characters, so the log excerpt goes to the clipboard / a file instead, with a note "paste the copied log below"). Needs a free GitHub account; say so on the button's tooltip.
+     - **"Email the report"**: only shown when SMTP email is set up; sends the report with the full diagnostic file attached.
+     - **"Save report as file"**: writes a `.txt` (or `.zip` with logs) to Documents for sending any other way.
+     - **"Copy to clipboard"**.
+   - Add a GitHub issue form `.github/ISSUE_TEMPLATE/bug_report.yml` with the same fields so reports filed directly on GitHub look the same, and `config.yml` pointing feature requests to Discussions or a separate template.
+   - Also reachable from: the tray menu ("Report a bug..."), and the "Copy details" link after an AI failure (pre-fills the form with that error).
+   - Code: `Views/Settings/ReportBugSection.axaml`, `ViewModels/SettingsViewModel.ReportBug.cs`, a `DiagnosticsCollector` + `Redactor` in Core (unit-test the redaction with fake keys/paths), navigation entry in `SettingsViewModel.Navigation.cs`.
 
 ## Done
 - v0.2.0 (12 Dec 2026): items 0-8 below (gaming pause/FPS fix, tooltips, watchlist chips, resizable Exploited columns, GitHub auto-updates, cloud providers, "Use my own" local model, severity checkboxes, Recommended action).
