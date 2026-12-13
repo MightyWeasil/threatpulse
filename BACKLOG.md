@@ -31,6 +31,10 @@
    - Bulk: "Mark all as read" button for the current filter; multi-select (Ctrl/Shift+click) with the same right-click actions is a nice-to-have.
    - Apply the same Mark as read / Hide to **news** entries for consistency (news already has `IsRead`; add `IsHidden` to `news`).
    - Tests: repository (hide/unhide, query filter, migration from v2), view-model (context menu commands, greyed state), screenshot of the context menu open and of Show hidden on.
+6. **Idle unload default = 2 minutes** (requested 13 Dec 2026). Already the code default since v0.2.0 (`AppSettings.EngineIdleUnloadMinutes = 2`), and the user's PC is on 2. Still to do:
+   - One-time settings migration: settings files saved by v0.1.x contain the old default `10`; on first start of the new version, change an explicit `10` to `2` unless the user picked 10 in Settings after v0.2.0 (add `SettingsVersion` to `AppSettings`; migrate when it's missing/old).
+   - Show "(default)" next to "2 minutes" in the dropdown, and add a "Reset to defaults" link for the AI model section.
+   - Verify on Windows that the engine really unloads after 2 minutes idle (log line "Unloading llama-server after ...") and after the summary queue drains.
 
 ## Done
 - v0.2.0 (12 Dec 2026): items 0-8 below (gaming pause/FPS fix, tooltips, watchlist chips, resizable Exploited columns, GitHub auto-updates, cloud providers, "Use my own" local model, severity checkboxes, Recommended action).
