@@ -47,6 +47,15 @@
    - New `AppSettings.ModelsDirectory` (null = default); `AppPaths`/`ModelStore` read it instead of the fixed path; `SeedBundledModels` and the engine use it too.
    - Edge cases: folder not writable, drive removed/unplugged at start (show "Model folder not found – choose again", don't crash), path with non-ASCII characters (llama-server must still open it), same folder chosen again.
    - Tests: ModelStore with a custom folder, move with hash check, missing-folder handling.
+9. **Daily briefing email shows as one block of plain text** (reported 13 Dec 2026).
+   - **Cause** (`Core/Alerts/EmailNotifier.cs`, `EmailMessageBuilder.BuildBriefing`): the HTML part is the raw Markdown, HTML-escaped, inside one `<div style="white-space:pre-wrap">`. Gmail/Outlook ignore that CSS, so line breaks collapse into one paragraph and the Markdown markers (`#`, `**`, `-`) show literally. The plain-text part is also raw Markdown.
+   - **Fix**: convert the briefing Markdown to real HTML – headings (`<h2>`/`<h3>`), bullet and numbered lists, bold/italic, paragraphs, links – with **inline styles only** (email clients strip `<style>` blocks) and a simple 640 px-wide table layout that works in Gmail, Outlook (desktop + web) and Apple Mail, light and dark mode.
+     - Use Markdig (`Markdig` NuGet, MIT) or move the app's existing `Controls/MarkdownView` parsing into Core so app and email render the same way; sanitise the output (model text is untrusted: no raw HTML, scripts or remote images pass through).
+     - Make CVE IDs clickable (`https://nvd.nist.gov/vuln/detail/{id}`) and show severity/"Actively exploited" as small coloured labels, matching the app.
+     - Header with date and "ThreatPulse daily briefing"; footer with "Open ThreatPulse" note and how to turn the email off.
+     - Plain-text part: readable text with Markdown markers removed (`#`/`**` stripped, bullets as "- ", blank lines between sections), so clients that show text only still look right.
+   - Also apply the same HTML rendering to the alert emails (`BuildAlerts`), so all ThreatPulse emails look consistent.
+   - Tests: builder output for a sample briefing (headings/lists/bold become HTML tags, no raw `**`/`#` in either part, HTML is escaped/sanitised, CVE links present); send one real test to a Gmail and an Outlook mailbox and look at both (desktop + phone).
 
 ## Done
 - v0.2.0 (12 Dec 2026): items 0-8 below (gaming pause/FPS fix, tooltips, watchlist chips, resizable Exploited columns, GitHub auto-updates, cloud providers, "Use my own" local model, severity checkboxes, Recommended action).
