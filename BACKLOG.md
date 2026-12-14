@@ -134,3 +134,29 @@ Build it from structured data first, and use AI only as a labelled fallback:
 - Medium/Low CVEs show "Summary pending" forever (only exploited + High/Critical get automatic summaries). Make the label clearer ("Original description") and add a "Summarise now" button on the CVE detail page.
 - Not yet tested on Windows: tray right-click menu (Pause alerts, Refresh now), the daily briefing (07:00), "Ask AI" panel.
 - Before sharing publicly: code-signing certificate (Azure Trusted Signing is cheapest) so installs don't show the SmartScreen warning.
+
+---
+
+# Related project: ThreatPulse Mobile (Android + iOS)
+Requested 14 Dec 2026. A phone version of ThreatPulse: same feed of new CVEs, actively exploited vulnerabilities and security news, watchlist alerts as phone notifications, and the daily briefing. Planning notes, not started.
+
+## Decisions needed before starting
+1. **Platforms:** Android only first (cheaper, faster: Google Play one-time $25 fee, sideloading possible), or Android + iOS together (Apple Developer Program $99/year, a Mac or cloud Mac build for iOS, App Store review).
+2. **Standalone vs. companion:**
+   - **Standalone:** the phone fetches the public feeds itself. Simple, no server, but background refresh is limited by Android/iOS battery rules (iOS may run it only a few times a day), so alerts can be late.
+   - **Companion to the desktop app:** the PC does the work (sync + local AI) and the phone shows the results and gets alerts. Needs a way for the phone to reach the PC (a small relay/sync service, or a LAN-only mode), which means hosting and security work.
+   - **Small cloud backend:** one server runs the sync for all users and sends real push notifications (Firebase Cloud Messaging / Apple Push). Best alerts, but ongoing hosting cost and a privacy policy.
+3. **AI summaries on the phone:** local models are too heavy for most phones (a 0.8B–2B model needs 1–2 GB RAM and drains battery). Options: show the source text only; use the user's cloud API key (Claude/OpenAI/…); get summaries from the desktop app or backend.
+4. **Repo:** separate `threatpulse-mobile` repo, or a `src/ThreatPulse.Mobile` project in this repo sharing `ThreatPulse.Core` (recommended: same repo, shared Core).
+
+## Suggested approach
+- **Tech:** Avalonia also targets Android and iOS, so the mobile app can reuse `ThreatPulse.Core` (feeds, database, sync, alert rules, Recommended action, cloud summarisers) and much of the UI code and styling. Alternative: .NET MAUI (also reuses Core, native controls). Avoid a rewrite in another language.
+- **Core changes for mobile:** make the CVE List step optional (its 26 MB delta log is too heavy on mobile data) and rely on NVD + KEV + EPSS + RSS; cap the database size (e.g. last 30 days); Wi-Fi-only option for big downloads; no `llama-server`/local engine on mobile (`LocalEngineSwitch` mode "None").
+- **Screens:** Live feed (CVE / News tabs instead of a split view), Exploited now, CVE detail (Actively exploited banner + AI summary on top, Recommended action), Briefing, Watchlist, Settings (feeds, notifications, cloud AI keys stored in the Android Keystore / iOS Keychain).
+- **Notifications:** Android WorkManager periodic job (≥15 min) + local notifications; iOS BGAppRefreshTask (best effort). Real-time push only with a backend (decision 2).
+- **Phases:**
+  1. Android standalone MVP: feed, CVE detail, watchlist, local notifications, no AI (source text only) – install by APK from GitHub Releases for testing.
+  2. Cloud AI summaries with the user's own key; daily briefing.
+  3. Google Play release (store listing, privacy policy, data-safety form).
+  4. iOS build + App Store, and/or companion/backend mode depending on decision 2.
+- **Testing:** Android emulator in CI (GitHub Actions), real-device test on the user's phone; screenshot tests like the desktop app.
