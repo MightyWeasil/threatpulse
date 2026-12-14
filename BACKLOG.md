@@ -56,6 +56,18 @@
      - Plain-text part: readable text with Markdown markers removed (`#`/`**` stripped, bullets as "- ", blank lines between sections), so clients that show text only still look right.
    - Also apply the same HTML rendering to the alert emails (`BuildAlerts`), so all ThreatPulse emails look consistent.
    - Tests: builder output for a sample briefing (headings/lists/bold become HTML tags, no raw `**`/`#` in either part, HTML is escaped/sanitised, CVE links present); send one real test to a Gmail and an Outlook mailbox and look at both (desktop + phone).
+10. **Alerts for an existing CVE must say what changed, and clicking one must show it** (reported 14 Dec 2026). Today an alert for a CVE that was already in the feed doesn't explain what triggered it, and opening it just shows the CVE page.
+   - **Record the trigger.** When `SyncEngine` decides a CVE "materially changed" (or KEV/EPSS/MSRC/NVD merges change it), store the change as data, not just the new values: field, old value, new value, source, time. New `cve_changes` table (schema migration: `CveId`, `Field`, `OldValue`, `NewValue`, `Source`, `ChangedAt`, `AlertId`) and add `IReadOnlyList<CveChange> Changes` to the `Alert` record (Models.cs) so each alert carries its reasons; persist them in `alerts.json` with the inbox.
+     - Fields to track: added to CISA KEV (+ ransomware use, due date), CVSS score/severity up or down, EPSS crossed a threshold or rose sharply, fix now available / Recommended action changed (KB, fixed version), new affected vendors/products (watchlist match), description changed, new references (exploit/PoC links), related news story linked, rejected/withdrawn.
+   - **Notification text names the reason** in the title, e.g. "CVE-2026-1234 is now actively exploited", "CVE-2026-1234: severity raised 7.5 → 9.8 (Critical)", "CVE-2026-1234: fix available – KB5071234", "CVE-2026-1234: EPSS up to 62%". Several changes: the most important first + "and 2 more changes". Same wording in the bell panel, toasts and emails.
+   - **Clicking the alert opens the CVE page with the change highlighted:**
+     - A "What's new" banner at the top (directly under the "Actively exploited" banner from item 4, above the AI summary): each change as a line with old → new and when it happened, e.g. "Added to CISA KEV · 14 Dec 2026 (ransomware use: known)", "CVSS 7.5 → 9.8".
+     - The changed fields on the page get an accent outline and a small "NEW" tag (severity pill, EPSS chip, Recommended action/Fix section, description, new reference links, new related news), and the page scrolls to the first one.
+     - Highlights stay until the user has viewed the page (or clicks "Dismiss"); opening the same CVE from the feed later shows a quieter "Updated 14 Dec – see changes" link instead.
+     - A "Change history" section at the bottom of the CVE page lists all recorded changes for that CVE, newest first.
+   - **Live feed:** cards for CVEs with unseen changes show an "Updated" tag with a one-line reason ("now exploited", "severity raised") next to the existing alert marker.
+   - Re-summarise automatically when the description changed or the CVE entered KEV, so the AI summary matches the new facts (mark the summary "updated").
+   - Tests: change detection per field (and no change recorded for cosmetic lastModified bumps), alert wording, migration, detail view-model highlight state, screenshot of the detail page with the "What's new" banner and highlighted fields (light + dark).
 
 ## Done
 - v0.2.0 (12 Dec 2026): items 0-8 below (gaming pause/FPS fix, tooltips, watchlist chips, resizable Exploited columns, GitHub auto-updates, cloud providers, "Use my own" local model, severity checkboxes, Recommended action).
