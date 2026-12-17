@@ -25,11 +25,19 @@ public sealed record AppHostOptions
 #endif
     /// <summary>Design data only: models stall downloading at this fraction (for screenshots).</summary>
     public double? DownloadHoldFraction { get; init; }
+    /// <summary>Design data only: moving models to a new folder stalls at this fraction (for screenshots).</summary>
+    public double? ModelMoveHoldFraction { get; init; }
     /// <summary>Design data only: which model ids start out installed.</summary>
     public string[]? InstalledModels { get; init; }
     public bool EnableOsToasts { get; init; } = true;
     /// <summary>Tests: replaces the alert sound player (default: winmm on Windows, silent elsewhere).</summary>
     public ISoundPlayer? SoundPlayer { get; init; }
+    /// <summary>Tests: replaces the model-folder checker (free space, network/synced folders).</summary>
+    public StorageChecker? StorageChecker { get; init; }
+    /// <summary>Tests: replaces browser/clipboard access.</summary>
+    public IShell? Shell { get; init; }
+    /// <summary>Tests: replaces the folder picker / Explorer launcher.</summary>
+    public IFolderShell? FolderShell { get; init; }
     /// <summary>Tests: replaces the feed validator (design data uses an offline fake).</summary>
     public IFeedValidator? FeedValidator { get; init; }
 }
@@ -53,8 +61,11 @@ public static class AppHost
         s.AddSingleton<AppController>();
         s.AddSingleton<NotificationCenter>();
         s.AddSingleton<AvaloniaShell>();
-        s.AddSingleton<IShell>(sp => sp.GetRequiredService<AvaloniaShell>());
+        s.AddSingleton<IShell>(sp => options.Shell ?? sp.GetRequiredService<AvaloniaShell>());
         s.AddSingleton<IFilePicker>(sp => sp.GetRequiredService<AvaloniaShell>());
+        s.AddSingleton<IFolderShell>(sp => options.FolderShell ?? sp.GetRequiredService<AvaloniaShell>());
+        s.AddSingleton(options.StorageChecker ?? new StorageChecker());
+        s.AddSingleton(new BundledModels());
         // While AppController.IsGaming is true OS toasts are held and shown as one summary afterwards.
         s.AddSingleton(sp => new AlertInbox(Path.Combine(paths.Root, "alerts.json"), sp.GetRequiredService<AppController>()));
         s.AddSingleton<ISoundPlayer>(sp => options.SoundPlayer
@@ -76,6 +87,9 @@ public static class AppHost
             n.Failed += msg => center.Post("Email notification failed", msg.Replace("Email notification failed: ", ""), lifetime: TimeSpan.FromSeconds(15));
             return n;
         });
+        s.AddSingleton<IAttachmentSmtpSender>(sp => options.UseDesignData ? new FakeAttachmentSmtpSender() : new MailKitAttachmentSender());
+        s.AddSingleton(sp => new AttachmentMailer(() => sp.GetRequiredService<AppSettings>(), sp.GetRequiredService<ISecretStore>(),
+            sp.GetRequiredService<IAttachmentSmtpSender>(), sp.GetService<ILogger<AttachmentMailer>>()));
         s.AddSingleton<IFeedValidator>(sp => options.FeedValidator ?? (options.UseDesignData ? new FakeFeedValidator() : new FeedValidator(FeedValidationHttp())));
         s.AddSingleton<UpdateService>();
         s.AddSingleton<ModelDownloadService>();
@@ -93,7 +107,7 @@ public static class AppHost
 
         // --- Core services ---
         if (options.UseDesignData) AddDesignData(s, options);
-        else AddRealServices(s, paths);
+        else AddRealServices(s, paths, settings);
 
         return s.BuildServiceProvider();
     }
@@ -127,14 +141,14 @@ public static class AppHost
         s.AddSingleton<ISecretStore, FakeSecretStore>();
         s.AddSingleton<IHardwareProbe, FakeHardwareProbe>();
         s.AddSingleton<IModelCatalog, FakeModelCatalog>();
-        s.AddSingleton<IModelStore>(sp => new FakeModelStore(sp.GetRequiredService<IModelCatalog>(), o.InstalledModels, null, o.DownloadHoldFraction));
+        s.AddSingleton<IModelStore>(sp => new FakeModelStore(sp.GetRequiredService<IModelCatalog>(), o.InstalledModels, null, o.DownloadHoldFraction) { MoveHoldFraction = o.ModelMoveHoldFraction });
         s.AddSingleton<ILocalEngine, FakeLocalEngine>();
         s.AddSingleton<ISummarizerRouter, FakeSummarizerRouter>();
         s.AddSingleton(FakeAiHooks.Create());
     }
 
 #if REAL_SERVICES
-    private static void AddRealServices(IServiceCollection s, AppPaths paths)
+    private static void AddRealServices(IServiceCollection s, AppPaths paths, AppSettings settings)
     {
         const string ua = "ThreatPulse/0.1 (+desktop app)";
         // Feeds: generous timeout (NVD pages are large). Models: no timeout (multi-GB). Engine: local calls.
@@ -164,7 +178,7 @@ public static class AppHost
         s.AddSingleton<IHardwareProbe, WindowsHardwareProbe>();
         s.AddSingleton<ModelCatalog>();
         s.AddSingleton<IModelCatalog>(sp => sp.GetRequiredService<ModelCatalog>());
-        SeedBundledModels(paths);
+        SeedBundledModels(settings, paths.ModelsDirectoryFor(settings));
         s.AddSingleton<IModelStore>(sp => new ModelStore(paths.ModelsDirectory, sp.GetRequiredService<ModelCatalog>(), modelHttp,
             sp.GetRequiredService<AppSettings>(), _ => sp.GetRequiredService<SettingsService>().Save()));
         // Local engine: bundled llama-server, the user's own llama-server + .gguf, or an external server (Ollama / LM Studio / URL).
@@ -223,26 +237,29 @@ public static class AppHost
     }
 
     /// <summary>
-    /// Offline installer: a model shipped in &lt;install dir&gt;\models is copied into the user's model folder on first launch
-    /// (only if its size matches the catalog, so a truncated file is never used), so no download is needed.
+    /// Offline installer, upgrades only: once first run is complete, a model shipped in &lt;install dir&gt;\models is copied into the model folder
+    /// (only if its size matches the catalog). On a NEW install nothing is copied here: the first-run window offers the bundled model and
+    /// copies it into the folder the user chooses.
     /// </summary>
-    private static void SeedBundledModels(AppPaths paths)
+    private static void SeedBundledModels(AppSettings settings, string modelsDirectory)
     {
-        var bundled = Path.Combine(AppContext.BaseDirectory, "models");
-        if (!Directory.Exists(bundled)) return;
+        if (!settings.FirstRunComplete) return;
+        if (settings.ModelsDirectory is not null && !Directory.Exists(modelsDirectory)) return; // unplugged drive: never create a stray folder
+        var bundled = new BundledModels();
         foreach (var m in new ModelCatalog().AllIncludingHidden)
         {
-            var src = Path.Combine(bundled, m.FileName);
-            var dst = Path.Combine(paths.ModelsDirectory, m.FileName);
+            var src = bundled.SourcePath(m);
+            var dst = Path.Combine(modelsDirectory, m.FileName);
             try
             {
-                if (File.Exists(src) && !File.Exists(dst) && new FileInfo(src).Length == m.SizeBytes)
+                if (src is not null && !File.Exists(dst))
                 {
+                    Directory.CreateDirectory(modelsDirectory);
                     File.Copy(src, dst + ".part", overwrite: true);
                     File.Move(dst + ".part", dst);
                 }
             }
-            catch (IOException) { /* disk full or locked: the normal download path takes over */ }
+            catch (IOException) { /* disk full or locked: the Settings page offers the download */ }
         }
     }
 
@@ -253,9 +270,21 @@ public static class AppHost
         var store = sp.GetRequiredService<IModelStore>();
         var downloads = sp.GetRequiredService<ModelDownloadService>();
         var catalog = sp.GetRequiredService<IModelCatalog>();
-        // Self-heal: if no model is installed (offline first run, deleted file) and nothing is downloading, fetch the default.
-        if (settings.FirstRunComplete && store.ActiveModel is null && !catalog.All.Any(store.IsInstalled) && !downloads.IsDownloading)
-            downloads.Start(catalog.Default);
+        // Self-heal, never a download: a model that is installed but not chosen becomes active; with nothing installed we only offer.
+        if (settings.FirstRunComplete && settings.LocalEngineMode == LocalEngineMode.Bundled && store.ActiveModel is null && !downloads.IsDownloading)
+        {
+            var installed = catalog.All.OrderByDescending(m => m.Tier).FirstOrDefault(store.IsInstalled);
+            if (installed is not null) downloads.SetActive(installed);
+            else
+            {
+                var missingFolder = store.DirectoryMissing || !Directory.Exists(store.ModelsDirectory);
+                sp.GetRequiredService<NotificationCenter>().Post(
+                    missingFolder ? "Model folder not found" : "Choose a local AI model",
+                    missingFolder ? "The AI model folder is missing (drive unplugged?). Open Settings > Local AI Model to choose it again."
+                                  : "ThreatPulse has no AI model yet, so there are no AI summaries. Open Settings > Local AI Model to pick one.",
+                    lifetime: TimeSpan.FromMinutes(10));
+            }
+        }
 
         // Start with Windows: (re)register on every launch while enabled, so the entry follows the app if it moves.
         var startup = sp.GetRequiredService<IStartupRegistration>();
@@ -272,7 +301,7 @@ public static class AppHost
             settings.UpgradeOfferedModelId = best.Id;
             sp.GetRequiredService<SettingsService>().Save();
             sp.GetRequiredService<NotificationCenter>().Post($"Your PC can run {best.DisplayName}",
-                $"It writes noticeably better summaries ({best.SizeBytes / 1_000_000_000.0:0.#} GB download). Open Settings > AI model to download it.",
+                $"It writes noticeably better summaries ({best.SizeBytes / 1_000_000_000.0:0.#} GB download). Open Settings > Local AI Model to download it.",
                 lifetime: TimeSpan.FromMinutes(10));
         }
 
@@ -290,7 +319,7 @@ public static class AppHost
         return Task.CompletedTask;
     }
 #else
-    private static void AddRealServices(IServiceCollection s, AppPaths paths) =>
+    private static void AddRealServices(IServiceCollection s, AppPaths paths, AppSettings settings) =>
         throw new InvalidOperationException("Real services are not compiled in. Define REAL_SERVICES or use design data.");
 
     public static Task StartBackgroundAsync(IServiceProvider sp, CancellationToken ct) => Task.CompletedTask;

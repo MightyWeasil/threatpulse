@@ -4,7 +4,7 @@ using CommunityToolkit.Mvvm.Input;
 
 namespace ThreatPulse.App.ViewModels;
 
-public enum SettingsSection { AiModel, CloudAi, Data, Watchlist, Notifications, General, About }
+public enum SettingsSection { AiModel, CloudAi, Data, Watchlist, Notifications, General, ReportBug, About }
 
 public sealed record SettingsSectionItem(SettingsSection Section, string Label);
 public sealed record AboutLink(string Label, string Url);
@@ -16,12 +16,13 @@ public sealed partial class SettingsViewModel
 
     public IReadOnlyList<SettingsSectionItem> Sections { get; } =
     [
-        new(SettingsSection.AiModel, "AI model"),
+        new(SettingsSection.AiModel, "Local AI Model"),
         new(SettingsSection.CloudAi, "Cloud AI"),
         new(SettingsSection.Data, "Data & feeds"),
         new(SettingsSection.Watchlist, "Watchlist"),
         new(SettingsSection.Notifications, "Notifications"),
         new(SettingsSection.General, "General"),
+        new(SettingsSection.ReportBug, "Report a bug"),
         new(SettingsSection.About, "About"),
     ];
 
@@ -34,10 +35,11 @@ public sealed partial class SettingsViewModel
             if (value is null || ReferenceEquals(value, _selectedSection)) return;
             _selectedSection = value;
             s_lastSection = value.Section;
+            if (value.Section == SettingsSection.ReportBug) _ = RefreshDiagnosticsAsync();
             OnPropertyChanged();
             OnPropertyChanged(nameof(IsAiModelSelected)); OnPropertyChanged(nameof(IsCloudAiSelected)); OnPropertyChanged(nameof(IsDataSelected));
             OnPropertyChanged(nameof(IsWatchlistSelected)); OnPropertyChanged(nameof(IsNotificationsSelected));
-            OnPropertyChanged(nameof(IsGeneralSelected)); OnPropertyChanged(nameof(IsAboutSelected));
+            OnPropertyChanged(nameof(IsGeneralSelected)); OnPropertyChanged(nameof(IsReportBugSelected)); OnPropertyChanged(nameof(IsAboutSelected));
         }
     }
 
@@ -47,6 +49,7 @@ public sealed partial class SettingsViewModel
     public bool IsWatchlistSelected => SelectedSection!.Section == SettingsSection.Watchlist;
     public bool IsNotificationsSelected => SelectedSection!.Section == SettingsSection.Notifications;
     public bool IsGeneralSelected => SelectedSection!.Section == SettingsSection.General;
+    public bool IsReportBugSelected => SelectedSection!.Section == SettingsSection.ReportBug;
     public bool IsAboutSelected => SelectedSection!.Section == SettingsSection.About;
 
     public void SelectSection(SettingsSection section) => SelectedSection = Sections.First(s => s.Section == section);

@@ -30,7 +30,10 @@
               <Ellipse Classes="dot" Classes.ok="{Binding AiStatusKind, Converter={x:Static ObjectConverters.Equal}, ConverterParameter=ok}"
                        Classes.busy="{Binding AiStatusKind, Converter={x:Static ObjectConverters.Equal}, ConverterParameter=busy}"
                        Classes.bad="{Binding AiStatusKind, Converter={x:Static ObjectConverters.Equal}, ConverterParameter=bad}" />
-              <TextBlock Text="{Binding AiStatus}" FontSize="12" FontWeight="Medium" Foreground="{DynamicResource TextSecondaryBrush}" />
+              <TextBlock Text="{Binding AiStatus}" FontSize="12" FontWeight="Medium" Foreground="{DynamicResource TextSecondaryBrush}" IsVisible="{Binding !AiNeedsModel}" />
+              <Button Classes="btn link" Padding="0" MinHeight="0" Command="{Binding ChooseLocalModelCommand}" IsVisible="{Binding AiNeedsModel}" AutomationProperties.Name="Choose a local AI model" ToolTip.Tip="Opens Settings > Local AI Model.">
+                <TextBlock Text="{Binding AiStatus}" FontSize="12" FontWeight="SemiBold" TextDecorations="Underline" />
+              </Button>
             </StackPanel>
           </Border>
           <Button Name="BellButton" Classes="btn ghost" AutomationProperties.Name="Notifications" ToolTip.Tip="Alerts" Padding="8,6" VerticalAlignment="Center">
@@ -57,6 +60,11 @@
                                       <TextBlock Grid.Column="1" Text="{Binding RelativeTime}" Classes="muted caption" VerticalAlignment="Top" />
                                     </Grid>
                                     <TextBlock Text="{Binding Body}" Classes="secondary caption" TextWrapping="Wrap" MaxLines="3" TextTrimming="CharacterEllipsis" IsVisible="{Binding HasBody}" />
+                                    <StackPanel Orientation="Horizontal" Spacing="6" IsVisible="{Binding HasChangeLine}" ToolTip.Tip="Click to open the CVE with this change highlighted.">
+                                      <PathIcon Data="{StaticResource IconSparkle}" Width="11" Height="11" Foreground="{DynamicResource AccentTextBrush}" VerticalAlignment="Center" />
+                                      <TextBlock Text="{Binding ChangeLine}" Classes="caption accent" TextWrapping="Wrap" MaxLines="2" TextTrimming="CharacterEllipsis" />
+                                    </StackPanel>
+                                    <TextBlock Text="{Binding MoreChangesText}" Classes="muted caption" IsVisible="{Binding HasMoreChanges}" Margin="17,0,0,0" />
                                   </StackPanel>
                                 </Grid>
                               </Border>

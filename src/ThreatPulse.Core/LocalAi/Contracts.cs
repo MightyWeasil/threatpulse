@@ -41,6 +41,8 @@ public sealed record DownloadProgress(long BytesReceived, long TotalBytes, doubl
 public interface IModelStore
 {
     string ModelsDirectory { get; }
+    /// <summary>True when a custom model folder is configured but missing (drive unplugged): show "Model folder not found – choose again".</summary>
+    bool DirectoryMissing => false;
     bool IsInstalled(ModelInfo model);
     string PathFor(ModelInfo model);
     /// <summary>Resumable download to a .part file, SHA-256 verified, then atomically renamed.</summary>

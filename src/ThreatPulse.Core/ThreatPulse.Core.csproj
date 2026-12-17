@@ -8,6 +8,7 @@
     <PackageReference Include="Dapper" />
     <PackageReference Include="System.ServiceModel.Syndication" />
     <PackageReference Include="MailKit" />
+    <PackageReference Include="Markdig" />
     <PackageReference Include="Microsoft.Extensions.Logging.Abstractions" />
   </ItemGroup>
   <ItemGroup>

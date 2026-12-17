@@ -8,18 +8,20 @@ namespace ThreatPulse.App.Services;
 
 public sealed partial class InAppNotification : ObservableObject
 {
-    public InAppNotification(string title, string body, string? cveId, bool isAlert, Action<InAppNotification> dismiss, Action<string>? open,
-        TimeSpan lifetime, string? actionText = null, Action? action = null)
+    public InAppNotification(string title, string body, string? cveId, bool isAlert, Action<InAppNotification> dismiss, Action<string, string?>? open,
+        TimeSpan lifetime, string? actionText = null, Action? action = null, string? alertId = null)
     {
-        Title = title; Body = body; CveId = cveId; IsAlert = isAlert; Lifetime = lifetime;
+        Title = title; Body = body; CveId = cveId; AlertId = alertId; IsAlert = isAlert; Lifetime = lifetime;
         ActionText = actionText;
         DismissCommand = new RelayCommand(() => dismiss(this));
-        OpenCommand = new RelayCommand(() => { if (cveId is not null) open?.Invoke(cveId); dismiss(this); });
+        OpenCommand = new RelayCommand(() => { if (cveId is not null) open?.Invoke(cveId, alertId); dismiss(this); });
         ActionCommand = new RelayCommand(() => { action?.Invoke(); dismiss(this); });
     }
     public string Title { get; }
     public string Body { get; }
     public string? CveId { get; }
+    /// <summary>The alert that raised this notification (opens the CVE page with its changes highlighted).</summary>
+    public string? AlertId { get; }
     public bool IsAlert { get; }
     public TimeSpan Lifetime { get; }
     /// <summary>When it disappears; null until the notification has been on screen (the clock only runs while the window is visible).</summary>
@@ -54,12 +56,12 @@ public sealed class NotificationCenter
     public bool TimerRunning => _expiry.IsEnabled;
 
     public void Post(string title, string body = "", string? cveId = null, bool isAlert = false, TimeSpan? lifetime = null,
-        string? actionText = null, Action? action = null)
+        string? actionText = null, Action? action = null, string? alertId = null)
     {
         void Do()
         {
             var n = new InAppNotification(title, body, cveId, isAlert, Remove, _controller.OpenCve,
-                lifetime ?? TimeSpan.FromSeconds(isAlert ? 10 : 4), actionText, action);
+                lifetime ?? TimeSpan.FromSeconds(isAlert ? 10 : 4), actionText, action, alertId);
             Items.Add(n);
             while (Items.Count > 4) Items.RemoveAt(0);
             Update();
@@ -67,7 +69,10 @@ public sealed class NotificationCenter
         if (Dispatcher.UIThread.CheckAccess()) Do(); else Dispatcher.UIThread.Post(Do);
     }
 
-    public void Post(Alert alert) => Post(alert.Title, alert.Body, alert.CveId, isAlert: true);
+    public void Post(Alert alert) => Post(alert.Title, BodyOf(alert), alert.CveId, isAlert: true, alertId: alert.Id);
+
+    /// <summary>Body text: the alert body, or the first change line when the body is empty.</summary>
+    private static string BodyOf(Alert a) => !string.IsNullOrWhiteSpace(a.Body) || a.Changes.Count == 0 ? a.Body : ThreatPulse.App.ViewModels.ChangeFormat.Line(a.Changes[0]);
 
     private void Remove(InAppNotification n) { Items.Remove(n); Update(); }
 

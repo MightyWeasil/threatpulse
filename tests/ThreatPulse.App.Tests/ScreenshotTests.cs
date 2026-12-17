@@ -162,7 +162,7 @@ public class ScreenshotTests
                     var key = item.Section switch
                     {
                         SettingsSection.AiModel => "ai", SettingsSection.CloudAi => "cloud", SettingsSection.Data => "data", SettingsSection.Watchlist => "watchlist",
-                        SettingsSection.Notifications => "notifications", SettingsSection.General => "general", _ => "about",
+                        SettingsSection.Notifications => "notifications", SettingsSection.General => "general", SettingsSection.ReportBug => "reportbug", _ => "about",
                     };
                     Capture(win, "settings-" + key, theme);
                     if (item.Section == SettingsSection.AiModel)
@@ -190,7 +190,7 @@ public class ScreenshotTests
                         Capture(win, "settings-cloud-claude-ready", theme);
                         var claudeOpt = vm.Settings.Routing[0].Options.First(o => o.Kind == AiProviderKind.ClaudeCode);
                         vm.Settings.Routing[0].Selected = claudeOpt; vm.Settings.Routing[2].Selected = claudeOpt;
-                        ScrollHeadingToTop(sv, win.GetVisualDescendants().OfType<TextBlock>().First(t => t.Text == "Which AI handles each task"));
+                        ScrollHeadingToTop(sv, win.GetVisualDescendants().OfType<TextBlock>().First(t => t.Text == "Which AI handles each task" && t.IsEffectivelyVisible));
                         Capture(win, "settings-cloud-routing", theme);
                         vm.Settings.Routing[0].Selected = vm.Settings.Routing[0].Options[0]; vm.Settings.Routing[2].Selected = vm.Settings.Routing[2].Options[0];
                         tile.ShowState(new(ClaudeCodeState.NotInstalled, null, null));

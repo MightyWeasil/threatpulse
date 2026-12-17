@@ -55,6 +55,7 @@ public sealed class RealSyncService : ISyncService
     private readonly IBriefingRepository _briefings;
     private readonly AlertEngine _alerts;
     private readonly EmailNotifier? _email;
+    private readonly ICveRepository? _cves;
     private readonly SummaryWorker _summaries;
     private readonly BriefingService _briefing;
     private readonly INotifier _notifier;
@@ -66,9 +67,9 @@ public sealed class RealSyncService : ISyncService
 
     public RealSyncService(SyncEngine engine, SyncScheduler scheduler, IWatchlistRepository watch, IBriefingRepository briefings,
         AlertEngine alerts, SummaryWorker summaries, BriefingService briefing, INotifier notifier, AppSettings settings,
-        ILogger<RealSyncService> log, EmailNotifier? email = null)
+        ILogger<RealSyncService> log, EmailNotifier? email = null, ICveRepository? cves = null)
     {
-        _log = log; _email = email;
+        _log = log; _email = email; _cves = cves;
         _engine = engine; _scheduler = scheduler; _watch = watch; _briefings = briefings; _alerts = alerts;
         _summaries = summaries; _briefing = briefing; _notifier = notifier; _settings = settings;
         _engine.Progress += (_, p) =>
@@ -119,7 +120,8 @@ public sealed class RealSyncService : ISyncService
             else
             {
                 var watch = await _watch.GetAllAsync();
-                var alerts = _alerts.Evaluate(result.ChangedCves, result.NewNews, watch, DateTimeOffset.Now);
+                var alerts = _alerts.Evaluate(result.ChangedCves, result.NewNews, watch, DateTimeOffset.Now, result.Changes);
+                await LinkChangesToAlertsAsync(alerts);
                 Post(() => { foreach (var a in alerts.Take(5)) _notifier.Show(a); }); // never more than 5 toasts per cycle
                 if (_email is not null && alerts.Count > 0) _ = SendEmailAsync(alerts); // one mail per sync
             }
@@ -129,6 +131,18 @@ public sealed class RealSyncService : ISyncService
 
         Post(() => { StateChanged?.Invoke(this, EventArgs.Empty); DataChanged?.Invoke(this, EventArgs.Empty); });
         await RunSummariesAsync();
+    }
+
+    /// <summary>Stores each alert's id on the changes that triggered it (cve_changes.AlertId).</summary>
+    private async Task LinkChangesToAlertsAsync(IReadOnlyList<Alert> alerts)
+    {
+        if (_cves is null) return;
+        try
+        {
+            foreach (var a in alerts.Where(a => a.Changes.Count > 0))
+                await _cves.SetChangeAlertIdAsync(a.Changes.Select(c => c.Id).Where(id => id != 0), a.Id);
+        }
+        catch (Exception ex) { _log.LogWarning(ex, "Could not link changes to alerts"); }
     }
 
     private async Task SendEmailAsync(IReadOnlyList<Alert> alerts)
@@ -179,6 +193,7 @@ public sealed class RealSyncService : ISyncService
                 }
             }
             catch (OperationCanceledException) { break; }
+            catch (EnginePausedException) { _log.LogInformation("Briefing postponed: game or full-screen app in front"); } // expected; retried on the next tick
             catch (Exception ex) { _log.LogWarning(ex, "Briefing failed"); }
         } while (await timer.WaitForNextTickAsync(ct).ConfigureAwait(false));
     }

@@ -27,3 +27,16 @@ public sealed class FakeFeedValidator : ThreatPulse.Core.Feeds.IFeedValidator
         return new(true, host.StartsWith("www.") ? host[4..] : host, 12, u, null);
     }
 }
+
+/// <summary>Design-data transport for mails with attachments (bug reports): records them, optionally fails.</summary>
+public sealed class FakeAttachmentSmtpSender : IAttachmentSmtpSender
+{
+    public List<(EmailMessage Message, IReadOnlyList<EmailAttachment> Attachments)> Sent { get; } = [];
+    public string? FailWith { get; set; }
+    public Task SendAsync(SmtpOptions options, EmailMessage message, IReadOnlyList<EmailAttachment> attachments, CancellationToken ct)
+    {
+        if (FailWith is not null) throw new InvalidOperationException(FailWith);
+        Sent.Add((message, attachments));
+        return Task.CompletedTask;
+    }
+}

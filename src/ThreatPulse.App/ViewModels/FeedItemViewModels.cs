@@ -13,6 +13,21 @@ public abstract partial class FeedItemViewModel : ObservableObject
     public string ExactTime => Format.Exact(When);
     public abstract bool IsCve { get; }
     public IRelayCommand? OpenCommand { get; init; }
+
+    // ---- Right-click / Menu key actions (wired by the Live feed) ----
+    public IRelayCommand? ToggleReadCommand { get; init; }
+    public IRelayCommand? ToggleHideCommand { get; init; }
+    public IRelayCommand? CopyIdCommand { get; init; }
+    public IRelayCommand? OpenNvdCommand { get; init; }
+
+    /// <summary>True until the item is read. Read cards stay in the list but are greyed out.</summary>
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(CardOpacity), nameof(ReadMenuText), nameof(IsRead))] private bool _isUnread;
+    /// <summary>Hidden items only show while "Show hidden" is ticked, with a "Hidden" tag and reduced opacity.</summary>
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(CardOpacity), nameof(HideMenuText))] private bool _isHidden;
+    public bool IsRead => !IsUnread;
+    public double CardOpacity => IsHidden ? 0.5 : IsUnread ? 1.0 : 0.55;
+    public string ReadMenuText => IsUnread ? "Mark as read" : "Mark as unread";
+    public string HideMenuText => IsHidden ? "Unhide" : "Hide";
     public void RefreshTime() => OnPropertyChanged(nameof(RelativeTime));
 }
 
@@ -21,14 +36,22 @@ public sealed partial class CveItemViewModel : FeedItemViewModel
     public CveItemViewModel(CveRecord cve) : base(cve.Published)
     {
         Cve = cve;
-        _isUnread = !cve.IsRead;
+        IsUnread = !cve.IsRead;
+        IsHidden = cve.IsHidden;
+        PropertyChanged += (_, e) => { if (e.PropertyName == nameof(IsUnread)) OnPropertyChanged(nameof(ShowAlertMarker)); };
     }
 
     public CveRecord Cve { get; }
     public override bool IsCve => true;
-    [ObservableProperty] private bool _isUnread;
     /// <summary>An alert for this CVE is unread: the card gets a coloured left marker until the CVE is opened.</summary>
-    [ObservableProperty] private bool _hasAlertMarker;
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(ShowAlertMarker))] private bool _hasAlertMarker;
+    /// <summary>Marked-as-read cards have no alert marker.</summary>
+    public bool ShowAlertMarker => HasAlertMarker && IsUnread;
+
+    /// <summary>Short reason this CVE changed since the user last opened it ("now exploited"); null when nothing is unseen.</summary>
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(HasUpdate), nameof(UpdatedText))] private string? _updatedReason;
+    public bool HasUpdate => !string.IsNullOrEmpty(UpdatedReason);
+    public string UpdatedText => HasUpdate ? $"Updated · {UpdatedReason}" : "";
 
     public string CveId => Cve.CveId;
     public string SeverityText => Format.SeverityLabel(Cve);
@@ -59,14 +82,14 @@ public sealed partial class NewsEntryViewModel : FeedItemViewModel
     public NewsEntryViewModel(NewsItem news, Action<string> openCve) : base(news.Published)
     {
         News = news;
-        _isUnread = !news.IsRead;
+        IsUnread = !news.IsRead;
+        IsHidden = news.IsHidden;
         Tags = news.Tags.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
         OpenCveCommand = new RelayCommand<string>(id => { if (id is not null) openCve(id); });
     }
 
     public NewsItem News { get; }
     public override bool IsCve => false;
-    [ObservableProperty] private bool _isUnread;
     public string Source => News.Source;
     public string Title => News.Title;
     public string Body => string.IsNullOrWhiteSpace(News.Summary) ? News.Snippet : News.Summary!;

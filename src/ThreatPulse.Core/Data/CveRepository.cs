@@ -3,18 +3,24 @@ using Microsoft.Data.Sqlite;
 using System.Text.Json;
 using ThreatPulse.Core.Feeds;
 using ThreatPulse.Core.Models;
+using ThreatPulse.Core.Sync;
 
 namespace ThreatPulse.Core.Data;
 
 public sealed class CveRepository : ICveRepository
 {
     private readonly IDatabase _db;
+    private readonly TimeProvider _time;
 
-    public CveRepository(IDatabase db)
+    /// <summary>KEV additions older than this are catalog back-fill, not news: no change is recorded for them.</summary>
+    public static readonly TimeSpan KevChangeWindow = TimeSpan.FromDays(30);
+
+    public CveRepository(IDatabase db, TimeProvider? time = null)
     {
         DbConvert.RegisterHandlers();
         _ = _handlers.Value;
         _db = db;
+        _time = time ?? TimeProvider.System;
     }
 
     /// <summary>Column list for reads: all columns, plus the fixed-versions JSON mapped onto CveRecord.FixedVersions.</summary>
@@ -130,6 +136,141 @@ public sealed class CveRepository : ICveRepository
         await tx.CommitAsync(ct);
     }
 
+    private Task<CveRecord?> ReadAsync(SqliteConnection c, SqliteTransaction tx, string cveId) =>
+        c.QuerySingleOrDefaultAsync<CveRecord>($"SELECT {Cols} FROM cves WHERE CveId = @cveId", new { cveId }, tx);
+
+    public async Task<IReadOnlyList<CveChange>> UpsertTrackedAsync(IEnumerable<CveRecord> cves, string source, IReadOnlySet<string>? newThisCycle = null, CancellationToken ct = default)
+    {
+        var list = cves.ToList();
+        var stored = new List<CveChange>();
+        if (list.Count == 0) return stored;
+        var now = _time.GetUtcNow();
+        await using var c = _db.Open();
+        await using var tx = (SqliteTransaction)await c.BeginTransactionAsync(ct);
+        foreach (var r in list)
+        {
+            ct.ThrowIfCancellationRequested();
+            var old = await ReadAsync(c, tx, r.CveId);
+            await c.ExecuteAsync(UpsertSql, Params(r), tx);
+            await ReindexAsync(c, tx, r.CveId);
+            if (old is null || newThisCycle?.Contains(r.CveId) == true) continue;
+            var merged = await ReadAsync(c, tx, r.CveId);
+            if (merged is null) continue;
+            var changes = ChangeDetector.Detect(old, merged, source, now);
+            await ApplyChangesAsync(c, tx, old, changes, stored);
+        }
+        await tx.CommitAsync(ct);
+        return stored;
+    }
+
+    /// <summary>Stores the changes and applies their side effects: unhide on KEV, clear a stale summary.</summary>
+    private static async Task ApplyChangesAsync(SqliteConnection c, SqliteTransaction tx, CveRecord old, IReadOnlyList<CveChange> changes, List<CveChange> stored)
+    {
+        if (changes.Count == 0) return;
+        foreach (var ch in changes)
+        {
+            var id = await c.ExecuteScalarAsync<long>("""
+                INSERT INTO cve_changes (CveId, Kind, Field, OldValue, NewValue, Source, ChangedAt, Seen)
+                VALUES (@CveId, @Kind, @Field, @OldValue, @NewValue, @Source, @At, 0);
+                SELECT last_insert_rowid();
+                """, new { ch.CveId, Kind = ch.Kind.ToString(), ch.Field, ch.OldValue, ch.NewValue, ch.Source, At = DbConvert.ToDb(ch.ChangedAt) }, tx);
+            stored.Add(ch with { Id = id });
+        }
+        var cveId = changes[0].CveId;
+        if (changes.Any(x => x.Kind == CveChangeKind.AddedToKev))
+            await c.ExecuteAsync("UPDATE cves SET IsHidden = 0 WHERE CveId = @cveId", new { cveId }, tx);
+        if (old.Summary is not null && changes.Any(x => x.Kind is CveChangeKind.AddedToKev or CveChangeKind.DescriptionChanged))
+        {
+            await c.ExecuteAsync("UPDATE cves SET Summary = NULL, SummaryModel = @m WHERE CveId = @cveId", new { cveId, m = SummaryUpdatedMarker }, tx);
+            await ReindexAsync(c, tx, cveId);
+        }
+    }
+
+    /// <summary>Set as SummaryModel (with Summary = NULL) when facts changed under an existing summary; the SummaryWorker picks these up regardless of age/severity.</summary>
+    public const string SummaryUpdatedMarker = "updated";
+
+    private static CveChange FromRow(ChangeRow r) => new(r.CveId, Enum.TryParse<CveChangeKind>(r.Kind, out var k) ? k : CveChangeKind.Other,
+        r.Field, r.OldValue, r.NewValue, r.Source, DbConvert.ParseDto(r.ChangedAt)) { Id = r.Id, Seen = r.Seen != 0, AlertId = r.AlertId };
+
+    private sealed class ChangeRow
+    {
+        public long Id { get; set; }
+        public string CveId { get; set; } = "";
+        public string Kind { get; set; } = "";
+        public string Field { get; set; } = "";
+        public string? OldValue { get; set; }
+        public string? NewValue { get; set; }
+        public string Source { get; set; } = "";
+        public string ChangedAt { get; set; } = "";
+        public string? AlertId { get; set; }
+        public long Seen { get; set; }
+    }
+
+    public async Task<IReadOnlyList<CveChange>> GetChangesAsync(string cveId, CancellationToken ct = default)
+    {
+        await using var c = _db.Open();
+        var rows = await c.QueryAsync<ChangeRow>("SELECT * FROM cve_changes WHERE CveId = @cveId COLLATE NOCASE ORDER BY ChangedAt DESC, Id DESC", new { cveId });
+        return rows.Select(FromRow).ToList();
+    }
+
+    public async Task<IReadOnlyDictionary<string, CveChange>> GetUnseenChangesAsync(IEnumerable<string> cveIds, CancellationToken ct = default)
+    {
+        var ids = cveIds.Select(i => i.ToUpperInvariant()).Distinct().ToList();
+        var result = new Dictionary<string, CveChange>(StringComparer.OrdinalIgnoreCase);
+        if (ids.Count == 0) return result;
+        await using var c = _db.Open();
+        foreach (var chunk in ids.Chunk(500))
+        {
+            var rows = await c.QueryAsync<ChangeRow>("SELECT * FROM cve_changes WHERE Seen = 0 AND CveId IN @chunk", new { chunk });
+            foreach (var g in rows.Select(FromRow).GroupBy(x => x.CveId, StringComparer.OrdinalIgnoreCase))
+                result[g.Key] = g.OrderBy(x => (int)x.Kind).ThenByDescending(x => x.ChangedAt).ThenByDescending(x => x.Id).First();
+        }
+        return result;
+    }
+
+    public async Task MarkChangesSeenAsync(string cveId, CancellationToken ct = default)
+    {
+        await using var c = _db.Open();
+        await c.ExecuteAsync("UPDATE cve_changes SET Seen = 1 WHERE CveId = @cveId COLLATE NOCASE AND Seen = 0", new { cveId });
+    }
+
+    public async Task<long> GetLastChangeIdAsync(CancellationToken ct = default)
+    {
+        await using var c = _db.Open();
+        return await c.ExecuteScalarAsync<long>("SELECT COALESCE(MAX(Id), 0) FROM cve_changes");
+    }
+
+    public async Task<IReadOnlyList<CveChange>> GetChangesAfterAsync(long changeId, CancellationToken ct = default)
+    {
+        await using var c = _db.Open();
+        var rows = await c.QueryAsync<ChangeRow>("SELECT * FROM cve_changes WHERE Id > @changeId ORDER BY Id", new { changeId });
+        return rows.Select(FromRow).ToList();
+    }
+
+    public async Task SetChangeAlertIdAsync(IEnumerable<long> changeIds, string alertId, CancellationToken ct = default)
+    {
+        var ids = changeIds.Distinct().ToArray();
+        if (ids.Length == 0) return;
+        await using var c = _db.Open();
+        await c.ExecuteAsync("UPDATE cve_changes SET AlertId = @alertId WHERE Id IN @ids", new { alertId, ids });
+    }
+
+    public async Task SetHiddenAsync(string cveId, bool hidden, CancellationToken ct = default)
+    {
+        await using var c = _db.Open();
+        await c.ExecuteAsync("UPDATE cves SET IsHidden = @hidden WHERE CveId = @cveId COLLATE NOCASE", new { cveId, hidden });
+    }
+
+    public async Task<int> MarkAllReadAsync(FeedQuery q, CancellationToken ct = default)
+    {
+        if (!q.IncludeCves) return 0;
+        var p = new DynamicParameters();
+        var where = BuildWhere(q, p);
+        await using var c = _db.Open();
+        return await c.ExecuteAsync("UPDATE cves SET IsRead = 1 WHERE IsRead = 0 AND Id IN (SELECT Id FROM cves"
+            + (where.Count > 0 ? " WHERE " + string.Join(" AND ", where) : "") + ")", p);
+    }
+
     public async Task<CveRecord?> GetAsync(string cveId, CancellationToken ct = default)
     {
         await using var c = _db.Open();
@@ -157,11 +298,9 @@ public sealed class CveRepository : ICveRepository
         _ => "Published DESC, CveId DESC",
     };
 
-    public async Task<IReadOnlyList<CveRecord>> QueryAsync(FeedQuery q, CancellationToken ct = default)
+    private static List<string> BuildWhere(FeedQuery q, DynamicParameters p)
     {
-        if (!q.IncludeCves) return [];
         var where = new List<string>();
-        var p = new DynamicParameters();
         if (q.Severities is { Count: > 0 } sevs)
         {
             where.Add("Severity IN @sevs");
@@ -181,6 +320,15 @@ public sealed class CveRepository : ICveRepository
             where.Add("Id IN (SELECT rowid FROM cve_fts WHERE cve_fts MATCH @fts)");
             p.Add("fts", fts);
         }
+        if (!q.IncludeHidden) where.Add("IsHidden = 0");
+        return where;
+    }
+
+    public async Task<IReadOnlyList<CveRecord>> QueryAsync(FeedQuery q, CancellationToken ct = default)
+    {
+        if (!q.IncludeCves) return [];
+        var p = new DynamicParameters();
+        var where = BuildWhere(q, p);
         p.Add("limit", q.Limit);
         p.Add("offset", q.Offset);
         var sql = $"SELECT {Cols} FROM cves" + (where.Count > 0 ? " WHERE " + string.Join(" AND ", where) : "")
@@ -189,11 +337,13 @@ public sealed class CveRepository : ICveRepository
         return (await c.QueryAsync<CveRecord>(sql, p)).AsList();
     }
 
-    public async Task<IReadOnlyList<CveRecord>> GetKevAsync(int limit = 500, CancellationToken ct = default)
+    public Task<IReadOnlyList<CveRecord>> GetKevAsync(int limit = 500, CancellationToken ct = default) => GetKevAsync(limit, false, ct);
+
+    public async Task<IReadOnlyList<CveRecord>> GetKevAsync(int limit, bool includeHidden, CancellationToken ct = default)
     {
         await using var c = _db.Open();
         return (await c.QueryAsync<CveRecord>(
-            $"SELECT {Cols} FROM cves WHERE InKev = 1 ORDER BY KevDateAdded DESC, CveId DESC LIMIT @limit", new { limit })).AsList();
+            $"SELECT {Cols} FROM cves WHERE InKev = 1 {(includeHidden ? "" : "AND IsHidden = 0 ")}ORDER BY KevDateAdded DESC, CveId DESC LIMIT @limit", new { limit })).AsList();
     }
 
     public async Task<IReadOnlyList<CveRecord>> GetNeedingSummaryAsync(int limit, CancellationToken ct = default)
@@ -202,8 +352,8 @@ public sealed class CveRepository : ICveRepository
         return (await c.QueryAsync<CveRecord>(
             // Only recent, important items: KEV additions in the last 30 days, or High/Critical CVEs published in the last 3 days.
             // Older catalog entries keep their source description and get summarised on demand.
-            $"SELECT {Cols} FROM cves WHERE Summary IS NULL AND Description <> '' AND " +
-            "((InKev = 1 AND KevDateAdded >= @kevSince) OR (Severity >= 3 AND Published >= @since)) " +
+            $"SELECT {Cols} FROM cves WHERE Summary IS NULL AND Description <> '' AND IsHidden = 0 AND " +
+            "((InKev = 1 AND KevDateAdded >= @kevSince) OR (Severity >= 3 AND Published >= @since) OR SummaryModel = 'updated') " +
             "ORDER BY InKev DESC, Severity DESC, Published DESC LIMIT @limit",
             new
             {
@@ -235,9 +385,13 @@ public sealed class CveRepository : ICveRepository
         if (list.Count == 0) return;
         await using var c = _db.Open();
         await using var tx = (SqliteTransaction)await c.BeginTransactionAsync(ct);
+        var now = _time.GetUtcNow();
+        var recent = DateOnly.FromDateTime((now - KevChangeWindow).UtcDateTime);
+        var stored = new List<CveChange>();
         foreach (var e in list)
         {
             ct.ThrowIfCancellationRequested();
+            var old = await ReadAsync(c, tx, e.CveId);
             var vendor = e.VendorProject?.Trim().ToLowerInvariant() ?? "";
             var product = e.Product?.Trim().ToLowerInvariant() ?? "";
             var added = DbConvert.ToDb(new DateTimeOffset(e.DateAdded.ToDateTime(TimeOnly.MinValue), TimeSpan.Zero));
@@ -270,6 +424,13 @@ public sealed class CveRepository : ICveRepository
                 kevSource = RecommendedActions.FromKev(e.RequiredAction) is null ? null : ActionSources.Kev,
             }, tx);
             await ReindexAsync(c, tx, e.CveId);
+            if (old is null) continue;
+            var merged = await ReadAsync(c, tx, e.CveId);
+            if (merged is null) continue;
+            // Catalog back-fill (entries added long ago) is not news: record only recent additions.
+            var changes = ChangeDetector.Detect(old, merged, "kev", now)
+                .Where(x => x.Kind is CveChangeKind.AddedToKev or CveChangeKind.RansomwareUse && (x.Kind != CveChangeKind.AddedToKev || e.DateAdded >= recent)).ToList();
+            await ApplyChangesAsync(c, tx, old, changes, stored);
         }
         await tx.CommitAsync(ct);
     }
@@ -280,8 +441,16 @@ public sealed class CveRepository : ICveRepository
         if (list.Count == 0) return;
         await using var c = _db.Open();
         await using var tx = (SqliteTransaction)await c.BeginTransactionAsync(ct);
+        var now = _time.GetUtcNow();
+        var stored = new List<CveChange>();
         foreach (var s in list)
+        {
+            var before = await c.ExecuteScalarAsync<double?>("SELECT Epss FROM cves WHERE CveId = @CveId", new { s.CveId }, tx);
             await c.ExecuteAsync("UPDATE cves SET Epss=@Epss, EpssPercentile=@Percentile WHERE CveId=@CveId", new { s.CveId, s.Epss, s.Percentile }, tx);
+            if (before is null) continue; // first score: no baseline
+            var changes = ChangeDetector.Detect(new CveRecord { CveId = s.CveId, Epss = before }, new CveRecord { CveId = s.CveId, Epss = s.Epss }, "epss", now);
+            await ApplyChangesAsync(c, tx, new CveRecord { CveId = s.CveId }, changes, stored);
+        }
         await tx.CommitAsync(ct);
     }
 
@@ -336,6 +505,6 @@ public sealed class CveRepository : ICveRepository
     public async Task<int> CountUnreadCriticalAsync(CancellationToken ct = default)
     {
         await using var c = _db.Open();
-        return await c.ExecuteScalarAsync<int>("SELECT COUNT(*) FROM cves WHERE Severity = 4 AND IsRead = 0");
+        return await c.ExecuteScalarAsync<int>("SELECT COUNT(*) FROM cves WHERE Severity = 4 AND IsRead = 0 AND IsHidden = 0");
     }
 }

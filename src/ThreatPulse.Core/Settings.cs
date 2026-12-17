@@ -73,15 +73,22 @@ public sealed class AppSettings
     {
         try
         {
-            if (File.Exists(path))
-                return JsonSerializer.Deserialize<AppSettings>(File.ReadAllText(path), Json) ?? new();
+            if (File.Exists(path) && JsonSerializer.Deserialize<AppSettings>(File.ReadAllText(path), Json) is { } loaded)
+            {
+                if (SettingsMigrations.Apply(loaded))
+                {
+                    try { loaded.Save(path); } catch (IOException) { /* read-only profile: migrated in memory only, retried next start */ }
+                }
+                return loaded;
+            }
         }
         catch (JsonException) { /* fall through to defaults */ }
-        return new();
+        return new() { SettingsVersion = SettingsMigrations.CurrentVersion };
     }
 
     public void Save(string path)
     {
+        SettingsVersion ??= SettingsMigrations.CurrentVersion; // anything we write is current: a later load must not re-run migrations
         var tmp = path + ".tmp";
         File.WriteAllText(tmp, JsonSerializer.Serialize(this, Json));
         File.Move(tmp, path, overwrite: true);

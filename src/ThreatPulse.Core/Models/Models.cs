@@ -115,6 +115,8 @@ public sealed record CveChange(string CveId, CveChangeKind Kind, string Field, s
     public long Id { get; init; }
     /// <summary>Set once the user has seen it on the CVE page.</summary>
     public bool Seen { get; init; }
+    /// <summary>Id of the alert this change triggered (Alert.Id), if any.</summary>
+    public string? AlertId { get; init; }
 }
 
 /// <summary>A row in the Live feed: either a CVE or a news item.</summary>

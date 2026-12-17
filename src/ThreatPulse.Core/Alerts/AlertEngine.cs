@@ -19,8 +19,12 @@ public sealed class AlertEngine
     public AlertEngine(Func<AppSettings> settings) => _settings = settings;
     public AlertEngine(AppSettings settings) : this(() => settings) { }
 
+    /// <param name="changes">
+    /// What the sync recorded per CVE (SyncResult.Changes). A CVE with entries is an existing CVE that changed: its alert names the reason
+    /// and carries the changes. A CVE without entries is treated as new (generic wording).
+    /// </param>
     public IReadOnlyList<Alert> Evaluate(IReadOnlyList<CveRecord> newOrChanged, IReadOnlyList<NewsItem> newNews,
-        IReadOnlyList<WatchItem> watchlist, DateTimeOffset now)
+        IReadOnlyList<WatchItem> watchlist, DateTimeOffset now, IReadOnlyDictionary<string, IReadOnlyList<CveChange>>? changes = null)
     {
         var settings = _settings();
         var quiet = IsQuietHours(now.TimeOfDay, settings.QuietStart, settings.QuietEnd);
@@ -29,8 +33,17 @@ public sealed class AlertEngine
 
         foreach (var cve in newOrChanged)
         {
+            if (cve.IsHidden) continue;
             var match = MatchesWatchlist(cve, watchlist);
             if (!match) continue;
+            var ch = changes is not null && changes.TryGetValue(cve.CveId, out var l) ? ChangeText.Ordered(l) : [];
+            if (ch.Count > 0)
+            {
+                var alert = ChangeAlert(cve, ch, watchlist, quiet);
+                if (alert is not null) alerts.Add(alert);
+                handled.Add(cve.CveId); // an existing CVE is alerted for what changed, never with the generic wording
+                continue;
+            }
             if (cve.InKev)
             {
                 alerts.Add(new Alert(AlertKind.ExploitedWatchlist,
@@ -51,7 +64,8 @@ public sealed class AlertEngine
 
         if (!quiet)
         {
-            var epss = newOrChanged.Where(c => c.Epss >= HighEpssThreshold && !handled.Contains(c.CveId))
+            var epss = newOrChanged.Where(c => c.Epss >= HighEpssThreshold && !handled.Contains(c.CveId) && !c.IsHidden
+                                               && !(changes is not null && changes.TryGetValue(c.CveId, out var cc) && cc.Count > 0 && !cc.Any(x => x.Kind == CveChangeKind.EpssRose)))
                 .OrderByDescending(c => c.Epss).ToList();
             if (epss.Count > 0)
             {
@@ -61,10 +75,13 @@ public sealed class AlertEngine
                     {
                         _lastHighEpss = now;
                         var top = epss.Take(5).Select(c => $"{c.CveId} ({c.Epss:P0})");
+                        var oneChanges = epss.Count == 1 && changes is not null && changes.TryGetValue(epss[0].CveId, out var ol) ? ChangeText.Ordered(ol) : [];
                         alerts.Add(new Alert(AlertKind.HighEpss,
-                            epss.Count == 1 ? $"High exploit probability: {epss[0].CveId}" : $"{epss.Count} CVEs with high exploit probability",
-                            "EPSS >= 50%: " + string.Join(", ", top) + (epss.Count > 5 ? ", ..." : ""),
-                            epss.Count == 1 ? epss[0].CveId : null));
+                            oneChanges.Count > 0 ? ChangeText.Title(epss[0].CveId, oneChanges)
+                                : epss.Count == 1 ? $"High exploit probability: {epss[0].CveId}" : $"{epss.Count} CVEs with high exploit probability",
+                            oneChanges.Count > 0 ? ChangeText.Body(oneChanges)
+                                : "EPSS >= 50%: " + string.Join(", ", top) + (epss.Count > 5 ? ", ..." : ""),
+                            epss.Count == 1 ? epss[0].CveId : null) { Changes = oneChanges });
                     }
                 }
             }
@@ -79,6 +96,41 @@ public sealed class AlertEngine
             }
         }
         return alerts;
+    }
+
+    /// <summary>Alert for an existing watchlist CVE that changed; null when nothing important changed (or quiet hours).</summary>
+    private static Alert? ChangeAlert(CveRecord cve, IReadOnlyList<CveChange> ch, IReadOnlyList<WatchItem> watchlist, bool quiet)
+    {
+        var exploited = ch.Any(c => c.Kind is CveChangeKind.AddedToKev or CveChangeKind.RansomwareUse) && cve.InKev;
+        if (!exploited)
+        {
+            if (quiet) return null;
+            if (!ch.Any(c => IsWorthAlerting(cve, c, watchlist))) return null;
+        }
+        return new Alert(exploited ? AlertKind.ExploitedWatchlist : AlertKind.CriticalWatchlist,
+            ChangeText.Title(cve.CveId, ch), ChangeText.Body(ch), cve.CveId) { Changes = ch };
+    }
+
+    private static bool IsWorthAlerting(CveRecord cve, CveChange c, IReadOnlyList<WatchItem> watchlist)
+    {
+        var important = cve.InKev || cve.Severity >= Severity.High;
+        switch (c.Kind)
+        {
+            case CveChangeKind.Rejected: return true;
+            case CveChangeKind.SeverityRaised:
+                return double.TryParse(c.OldValue, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var o)
+                       && double.TryParse(c.NewValue, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var n)
+                       && SeverityExtensions.FromCvss(n) > SeverityExtensions.FromCvss(o) && SeverityExtensions.FromCvss(n) >= Severity.High;
+            case CveChangeKind.FixAvailable:
+            case CveChangeKind.RecommendedActionChanged:
+            case CveChangeKind.ExploitReference: return important;
+            case CveChangeKind.EpssRose: return cve.Epss >= HighEpssThreshold;
+            case CveChangeKind.NewWatchlistProduct:
+                var added = (c.NewValue ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+                return watchlist.Any(w => w.Kind is WatchKind.Vendor or WatchKind.Product
+                                          && added.Any(a => string.Equals(a, w.Value.Trim(), StringComparison.OrdinalIgnoreCase)));
+            default: return false;
+        }
     }
 
     public static bool IsQuietHours(TimeSpan t, TimeOnly start, TimeOnly end)

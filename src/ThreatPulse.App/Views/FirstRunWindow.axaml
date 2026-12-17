@@ -5,7 +5,13 @@
         x:DataType="vm:FirstRunViewModel"
         Title="Welcome to ThreatPulse" Icon="/Assets/threatpulse.png"
         Width="760" SizeToContent="Height" CanResize="False" WindowStartupLocation="CenterScreen">
-  <StackPanel Margin="40,36,40,32" Spacing="24">
+  <Window.Styles>
+    <Style Selector="Border.card.sel"><Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}" /><Setter Property="BorderThickness" Value="2" /><Setter Property="Background" Value="{DynamicResource AccentSoftBrush}" /></Style>
+    <Style Selector="Ellipse.radio"><Setter Property="Width" Value="16" /><Setter Property="Height" Value="16" /><Setter Property="Stroke" Value="{DynamicResource TextMutedBrush}" /><Setter Property="StrokeThickness" Value="2" /><Setter Property="Fill" Value="Transparent" /></Style>
+    <Style Selector="Ellipse.radio.on"><Setter Property="Stroke" Value="{DynamicResource AccentBrush}" /><Setter Property="Fill" Value="{DynamicResource AccentBrush}" /></Style>
+  </Window.Styles>
+  <ScrollViewer MaxHeight="860" HorizontalScrollBarVisibility="Disabled">
+  <StackPanel Margin="40,32,40,28" Spacing="20">
     <StackPanel Orientation="Horizontal" Spacing="14">
       <Border Width="44" Height="44" CornerRadius="12" Background="{DynamicResource AccentBrush}">
         <PathIcon Data="{StaticResource IconShield}" Width="24" Height="24" Foreground="White" />
@@ -16,47 +22,142 @@
       </StackPanel>
     </StackPanel>
 
-    <StackPanel Spacing="8">
-      <TextBlock Text="What it does" Classes="h2" />
-      <TextBlock TextWrapping="Wrap" Classes="secondary" LineHeight="21"
-                 Text="ThreatPulse follows new CVEs, vulnerabilities that are actively exploited, and security news. It keeps everything on this PC, writes a short plain-language summary of each item with a small AI model that runs locally, and alerts you only when something matters to you." />
+    <!-- Step 1: welcome -->
+    <StackPanel Spacing="20" IsVisible="{Binding IsWelcomeStep}">
+      <StackPanel Spacing="8">
+        <TextBlock Text="What it does" Classes="h2" />
+        <TextBlock TextWrapping="Wrap" Classes="secondary" LineHeight="21"
+                   Text="ThreatPulse follows new CVEs, vulnerabilities that are actively exploited, and security news. It keeps everything on this PC, writes a short plain-language summary of each item with a small AI model that runs locally, and alerts you only when something matters to you." />
+      </StackPanel>
+
+      <Border Classes="card" Background="{DynamicResource SurfaceAltBrush}" BorderThickness="0">
+        <StackPanel Spacing="8">
+          <Grid ColumnDefinitions="Auto,*" ColumnSpacing="12">
+            <TextBlock Text="Your PC" Classes="muted" FontWeight="SemiBold" Width="64" />
+            <TextBlock Grid.Column="1" Text="{Binding HardwareText}" FontWeight="SemiBold" />
+          </Grid>
+          <Grid ColumnDefinitions="Auto,*" ColumnSpacing="12">
+            <TextBlock Text="AI model" Classes="muted" FontWeight="SemiBold" Width="64" ToolTip.Tip="{DynamicResource Glossary.LocalAi}" />
+            <TextBlock Grid.Column="1" Text="{Binding ModelSummary}" TextWrapping="Wrap" />
+          </Grid>
+        </StackPanel>
+      </Border>
+
+      <StackPanel Spacing="10">
+        <StackPanel Spacing="2">
+          <TextBlock Text="Watch your vendors (optional)" Classes="h2" />
+          <TextBlock Text="Pick the vendors you run. You can change this any time in Settings." Classes="muted" />
+        </StackPanel>
+        <ItemsControl ItemsSource="{Binding Vendors}">
+          <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+          <ItemsControl.ItemTemplate>
+            <DataTemplate x:DataType="vm:VendorPickViewModel">
+              <ToggleButton Classes="togglechip" IsChecked="{Binding IsSelected}" AutomationProperties.Name="{Binding Name}" ToolTip.Tip="{Binding Tooltip}" Margin="0,0,8,8" Content="{Binding Name}" />
+            </DataTemplate>
+          </ItemsControl.ItemTemplate>
+        </ItemsControl>
+      </StackPanel>
+
+      <Grid ColumnDefinitions="*,Auto">
+        <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+          <TextBlock Text="Have a Claude account?" Classes="muted" />
+          <Button Classes="btn link" Command="{Binding ConnectClaudeCommand}" Content="Connect Claude" FontWeight="SemiBold" />
+        </StackPanel>
+        <Button Grid.Column="1" Classes="btn primary" Command="{Binding NextCommand}" Content="Next" Padding="24,9" FontSize="14" AutomationProperties.Name="Next" />
+      </Grid>
     </StackPanel>
 
-    <Border Classes="card" Background="{DynamicResource SurfaceAltBrush}" BorderThickness="0">
-      <StackPanel Spacing="8">
-        <Grid ColumnDefinitions="Auto,*" ColumnSpacing="12">
-          <TextBlock Text="Your PC" Classes="muted" FontWeight="SemiBold" Width="64" />
-          <TextBlock Grid.Column="1" Text="{Binding HardwareText}" FontWeight="SemiBold" />
-        </Grid>
-        <Grid ColumnDefinitions="Auto,*" ColumnSpacing="12">
-          <TextBlock Text="AI model" Classes="muted" FontWeight="SemiBold" Width="64" ToolTip.Tip="{DynamicResource Glossary.LocalAi}" />
-          <TextBlock Grid.Column="1" Text="{Binding ModelText}" TextWrapping="Wrap" />
-        </Grid>
-        <TextBlock Text="{Binding UpgradeText}" IsVisible="{Binding HasUpgradeText}" Classes="muted caption" TextWrapping="Wrap" Margin="76,0,0,0" />
+    <!-- Step 2: Local AI model -->
+    <StackPanel Spacing="14" IsVisible="{Binding IsModelStep}">
+      <StackPanel Spacing="4">
+        <TextBlock Text="Local AI model" Classes="h2" ToolTip.Tip="{DynamicResource Glossary.FirstRunModel}" />
+        <TextBlock Classes="secondary" TextWrapping="Wrap" LineHeight="21"
+                   Text="ThreatPulse writes its summaries with a model that runs on this PC. Pick one below. Nothing is downloaded until you press the button at the bottom." />
       </StackPanel>
-    </Border>
 
-    <StackPanel Spacing="10">
-      <StackPanel Spacing="2">
-        <TextBlock Text="Watch your vendors (optional)" Classes="h2" />
-        <TextBlock Text="Pick the vendors you run. You can change this any time in Settings." Classes="muted" />
-      </StackPanel>
-      <ItemsControl ItemsSource="{Binding Vendors}">
-        <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+      <ItemsControl ItemsSource="{Binding Tiers}">
         <ItemsControl.ItemTemplate>
-          <DataTemplate x:DataType="vm:VendorPickViewModel">
-            <ToggleButton Classes="togglechip" IsChecked="{Binding IsSelected}" AutomationProperties.Name="{Binding Name}" ToolTip.Tip="{Binding Tooltip}" Margin="0,0,8,8" Content="{Binding Name}" />
+          <DataTemplate x:DataType="vm:FirstRunTierViewModel">
+            <Button Classes="cardbtn" Margin="0,0,0,8" Command="{Binding $parent[Window].((vm:FirstRunViewModel)DataContext).SelectTierCardCommand}" CommandParameter="{Binding}" AutomationProperties.Name="{Binding Name}">
+              <Border Classes="card" Classes.sel="{Binding IsSelected}" Padding="14,10">
+                <Grid ColumnDefinitions="Auto,*" ColumnSpacing="12">
+                  <Ellipse Classes="radio" Classes.on="{Binding IsSelected}" VerticalAlignment="Top" Margin="0,3,0,0" />
+                  <StackPanel Grid.Column="1" Spacing="3">
+                    <StackPanel Orientation="Horizontal" Spacing="8">
+                      <TextBlock Text="{Binding Name}" FontWeight="SemiBold" FontSize="14" VerticalAlignment="Center" ToolTip.Tip="{Binding TierTip}" />
+                      <Border Classes="pill" Background="{DynamicResource AccentBrush}" IsVisible="{Binding IsRecommended}" VerticalAlignment="Center" ToolTip.Tip="{DynamicResource Glossary.ModelRecommended}">
+                        <TextBlock Text="Recommended for this PC" />
+                      </Border>
+                      <Border Classes="pill" Background="#15803D" IsVisible="{Binding IsBundled}" VerticalAlignment="Center">
+                        <TextBlock Text="Included" />
+                      </Border>
+                    </StackPanel>
+                    <TextBlock Text="{Binding Description}" Classes="secondary" TextWrapping="Wrap" />
+                    <WrapPanel>
+                      <TextBlock Text="{Binding DownloadText}" Classes="muted caption" Margin="0,0,14,0" />
+                      <TextBlock Text="{Binding DiskText}" Classes="muted caption" Margin="0,0,14,0" />
+                      <TextBlock Text="{Binding FitText}" Classes="muted caption" FontWeight="SemiBold" />
+                    </WrapPanel>
+                  </StackPanel>
+                </Grid>
+              </Border>
+            </Button>
           </DataTemplate>
         </ItemsControl.ItemTemplate>
       </ItemsControl>
-    </StackPanel>
 
-    <Grid ColumnDefinitions="*,Auto">
-      <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
-        <TextBlock Text="Have a Claude account?" Classes="muted" />
-        <Button Classes="btn link" Command="{Binding ConnectClaudeCommand}" Content="Connect Claude" FontWeight="SemiBold" />
-      </StackPanel>
-      <Button Grid.Column="1" Classes="btn primary" Command="{Binding GetStartedCommand}" Content="Get started" Padding="24,9" FontSize="14" />
-    </Grid>
+      <Button Classes="cardbtn" Command="{Binding ChooseOwnCommand}" AutomationProperties.Name="Use my own" ToolTip.Tip="{DynamicResource Glossary.FirstRunOwn}">
+        <Border Classes="card" Classes.sel="{Binding UseOwn}" Padding="14,10">
+          <Grid ColumnDefinitions="Auto,*" ColumnSpacing="12">
+            <Ellipse Classes="radio" Classes.on="{Binding UseOwn}" VerticalAlignment="Top" Margin="0,3,0,0" />
+            <StackPanel Grid.Column="1" Spacing="3">
+              <TextBlock Text="Use my own (Ollama / llama.cpp / LM Studio)" FontWeight="SemiBold" FontSize="14" />
+              <TextBlock Text="Already run a local AI? Settings opens next so you can point ThreatPulse at it." Classes="secondary" TextWrapping="Wrap" />
+            </StackPanel>
+          </Grid>
+        </Border>
+      </Button>
+
+      <!-- Storage location (only when a model will be stored) -->
+      <Border Classes="card" Background="{DynamicResource SurfaceAltBrush}" BorderThickness="0" IsVisible="{Binding ShowStorage}">
+        <StackPanel Spacing="8">
+          <TextBlock Text="Where to store the model" FontWeight="SemiBold" ToolTip.Tip="{DynamicResource Glossary.ModelFolder}" />
+          <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+            <StackPanel Spacing="2" VerticalAlignment="Center">
+              <TextBlock Text="{Binding FolderPath}" Classes="mono" FontSize="12" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding FolderPath}" AutomationProperties.Name="Model folder" />
+              <StackPanel Orientation="Horizontal" Spacing="8">
+                <TextBlock Text="{Binding FreeSpaceText}" Classes="muted caption" />
+                <TextBlock Text="default folder" Classes="muted caption" IsVisible="{Binding IsDefaultFolder}" />
+              </StackPanel>
+            </StackPanel>
+            <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8">
+              <Button Classes="btn link" Command="{Binding ResetFolderCommand}" IsVisible="{Binding !IsDefaultFolder}" Content="Use default" AutomationProperties.Name="Use default folder" />
+              <Button Classes="btn" Command="{Binding ChangeFolderCommand}" Content="Change…" AutomationProperties.Name="Change model folder" />
+            </StackPanel>
+          </Grid>
+          <ItemsControl ItemsSource="{Binding StorageWarnings}" IsVisible="{Binding HasStorageWarnings}">
+            <ItemsControl.ItemTemplate>
+              <DataTemplate x:DataType="x:String">
+                <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8" Margin="0,2,0,0">
+                  <PathIcon Data="{StaticResource IconWarning}" Width="14" Height="14" Foreground="{DynamicResource AlertMarkBrush}" VerticalAlignment="Top" Margin="0,2,0,0" />
+                  <TextBlock Grid.Column="1" Text="{Binding}" Classes="caption" Foreground="{DynamicResource TextBrush}" TextWrapping="Wrap" />
+                </Grid>
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+        </StackPanel>
+      </Border>
+
+      <TextBlock Text="{Binding ErrorText}" IsVisible="{Binding HasError}" Foreground="#B91C1C" TextWrapping="Wrap" />
+
+      <Grid ColumnDefinitions="Auto,*,Auto,Auto" ColumnSpacing="12">
+        <Button Classes="btn link" Command="{Binding BackCommand}" Content="Back" AutomationProperties.Name="Back" />
+        <Button Grid.Column="2" Classes="btn" Command="{Binding SkipCommand}" Content="Skip for now" AutomationProperties.Name="Skip for now" ToolTip.Tip="{DynamicResource Glossary.FirstRunSkip}" />
+        <Button Grid.Column="3" Classes="btn primary" Command="{Binding ContinueCommand}" IsEnabled="{Binding !IsBusy}" Padding="24,9" FontSize="14" AutomationProperties.Name="{Binding PrimaryText}" ToolTip.Tip="{Binding PrimaryTip}">
+          <TextBlock Text="{Binding PrimaryText}" />
+        </Button>
+      </Grid>
+    </StackPanel>
   </StackPanel>
+  </ScrollViewer>
 </Window>

@@ -14,11 +14,12 @@ public sealed partial class ModelDownloadService : ObservableObject
     private readonly ILocalEngine _engine;
     private readonly SettingsService _settings;
     private readonly NotificationCenter _center;
+    private readonly BundledModels? _bundled;
     private CancellationTokenSource? _cts;
 
-    public ModelDownloadService(IModelStore store, ILocalEngine engine, SettingsService settings, NotificationCenter center)
+    public ModelDownloadService(IModelStore store, ILocalEngine engine, SettingsService settings, NotificationCenter center, BundledModels? bundled = null)
     {
-        _store = store; _engine = engine; _settings = settings; _center = center;
+        _store = store; _engine = engine; _settings = settings; _center = center; _bundled = bundled;
         _engine.StateChanged += (_, _) => Avalonia.Threading.Dispatcher.UIThread.Post(() => Changed?.Invoke(this, EventArgs.Empty));
     }
 
@@ -41,12 +42,24 @@ public sealed partial class ModelDownloadService : ObservableObject
         _cts = new CancellationTokenSource();
         Current = model; Fraction = 0; BytesPerSecond = 0; Error = null;
         RaiseChanged();
-        _ = RunAsync(model, _cts.Token);
+        _ = RunAsync(model, (p, ct) => _store.DownloadAsync(model, p, ct), _cts.Token, $"{model.DisplayName} is ready", "The local AI model finished downloading.");
+    }
+
+    /// <summary>Offline installer: copies the bundled model into the current model folder (no download).</summary>
+    public void StartBundled(ModelInfo model)
+    {
+        if (Current is not null) return;
+        if (_store.IsInstalled(model)) { if (_store.ActiveModel is null) SetActive(model); return; }
+        if (_bundled is null || !_bundled.Has(model)) { Start(model); return; }
+        _cts = new CancellationTokenSource();
+        Current = model; Fraction = 0; BytesPerSecond = 0; Error = null;
+        RaiseChanged();
+        _ = RunAsync(model, (p, ct) => _bundled.CopyAsync(model, _store.ModelsDirectory, p, ct), _cts.Token, $"{model.DisplayName} is ready", "The local AI model was copied to your model folder.");
     }
 
     public void Cancel() => _cts?.Cancel();
 
-    private async Task RunAsync(ModelInfo model, CancellationToken ct)
+    private async Task RunAsync(ModelInfo model, Func<IProgress<DownloadProgress>, CancellationToken, Task> work, CancellationToken ct, string doneTitle, string doneText)
     {
         var progress = new Progress<DownloadProgress>(p =>
         {
@@ -56,9 +69,9 @@ public sealed partial class ModelDownloadService : ObservableObject
         });
         try
         {
-            await _store.DownloadAsync(model, progress, ct);
+            await work(progress, ct);
             if (_store.ActiveModel is null) SetActive(model);
-            _center.Post($"{model.DisplayName} is ready", "The local AI model finished downloading.");
+            _center.Post(doneTitle, doneText);
         }
         catch (OperationCanceledException) { /* user cancelled; partial file kept for resume */ }
         catch (Exception ex)
@@ -123,8 +136,15 @@ public sealed partial class ModelDownloadService : ObservableObject
                 _ => ($"Local AI: {m.DisplayName} ready", "ok"),
             };
         }
-        return ("Local AI: off", "off");
+        if (_store.DirectoryMissing || !Directory.Exists(_store.ModelsDirectory)) return ("Local AI: model folder not found – choose again", NeedKind);
+        return ("Local AI: no model – choose one", NeedKind);
     }
+
+    /// <summary>Status kind meaning "no model installed or chosen": the top bar shows a link to Settings > Local AI Model.</summary>
+    public const string NeedKind = "need";
+
+    /// <summary>True when the bundled engine is selected but no model is installed/active (nothing downloads by itself).</summary>
+    public bool NeedsModel => Current is null && _settings.Current.LocalEngineMode == LocalEngineMode.Bundled && _store.ActiveModel is null;
 
     private void RaiseChanged()
     {

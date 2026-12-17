@@ -52,7 +52,8 @@ public sealed partial class MainWindowViewModel : ViewModelBase
         _sync.StateChanged += (_, _) => Dispatcher.UIThread.Post(UpdateSync);
         _sync.DataChanged += (_, _) => Dispatcher.UIThread.Post(() => _ = UpdateUnreadAsync());
         _dl.Changed += (_, _) => Dispatcher.UIThread.Post(UpdateAi);
-        _controller.OpenCveRequested += ShowCve;
+        _controller.OpenCveWithAlertRequested += (id, alertId) => ShowCve(id, alertId);
+        _controller.BulkReadChanged += () => _ = UpdateUnreadAsync();
         _controller.RefreshRequested += () => _ = RefreshAsync();
         _controller.OpenSettingsRequested += () => NavigateTo(NavPage.Settings);
         _controller.ReadChanged += (_, _) => _ = UpdateUnreadAsync();
@@ -92,7 +93,7 @@ public sealed partial class MainWindowViewModel : ViewModelBase
         if (entry is null) return;
         Inbox.MarkRead(entry);
         CloseAlertPanelRequested?.Invoke();
-        if (entry.CveId is { } id) ShowCve(id);
+        if (entry.CveId is { } id) ShowCve(id, entry.AlertId);
         else NavigateTo(NavPage.Feed);
     }
 
@@ -127,7 +128,11 @@ public sealed partial class MainWindowViewModel : ViewModelBase
         (Inbox.UnreadCount > 0 ? $"ThreatPulse - {Inbox.UnreadCount} unread alert{(Inbox.UnreadCount == 1 ? "" : "s")}" : "ThreatPulse - no unread alerts")
         + (UnreadCritical > 0 ? $" ({UnreadCritical} unread critical)" : "");
 
-    partial void OnCurrentChanged(ViewModelBase value) => OnPropertyChanged(nameof(IsDetail));
+    partial void OnCurrentChanged(ViewModelBase? oldValue, ViewModelBase newValue)
+    {
+        OnPropertyChanged(nameof(IsDetail));
+        if (oldValue is CveDetailViewModel left && !ReferenceEquals(left, newValue)) left.OnLeft(); // marks its recorded changes as seen
+    }
     partial void OnIsSyncingChanged(bool value) { OnPropertyChanged(nameof(SyncText)); OnPropertyChanged(nameof(RefreshLabel)); SpinnerRunning = value && _controller.AnimationsEnabled; }
     partial void OnUnreadCriticalChanged(int value) => OnPropertyChanged(nameof(TrayTooltip));
 
@@ -160,11 +165,12 @@ public sealed partial class MainWindowViewModel : ViewModelBase
         _ = target.ActivateAsync();
     }
 
-    public async void ShowCve(string cveId)
+    public async void ShowCve(string cveId, string? alertId = null)
     {
         _controller.ShowWindow();
         if (Current is not CveDetailViewModel) _beforeDetail = Current;
-        var detail = ActivatorUtilities.CreateInstance<CveDetailViewModel>(_sp, cveId, (Action)Back);
+        // The alert (if still in the inbox) tells the page which changes triggered it.
+        var detail = ActivatorUtilities.CreateInstance<CveDetailViewModel>(_sp, cveId, (Action)Back, new CveOpenContext(Inbox.Find(alertId)?.Alert));
         Current = detail;
         try { await detail.ActivateAsync(); } catch (Exception) { /* detail shows its own not-found state */ }
     }

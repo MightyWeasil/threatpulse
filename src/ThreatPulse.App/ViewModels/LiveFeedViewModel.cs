@@ -38,6 +38,7 @@ public sealed partial class LiveFeedViewModel : ViewModelBase
     private readonly IShell _shell;
     private readonly ISyncService _syncSvc;
     private readonly AlertInbox? _inbox;
+    private readonly NotificationCenter? _center;
     private CancellationTokenSource? _debounce;
     private bool _initialized;
     private readonly AppSettings _appSettings;
@@ -58,9 +59,10 @@ public sealed partial class LiveFeedViewModel : ViewModelBase
         Schedule(cves: true, news: true);
     }
 
-    public LiveFeedViewModel(ICveRepository cves, INewsRepository news, AppController controller, IShell shell, ISyncService sync, AppSettings settings, SettingsService settingsStore, AlertInbox? inbox = null)
+    public LiveFeedViewModel(ICveRepository cves, INewsRepository news, AppController controller, IShell shell, ISyncService sync, AppSettings settings, SettingsService settingsStore, AlertInbox? inbox = null, NotificationCenter? center = null)
     {
-        _inbox = inbox;
+        _inbox = inbox; _center = center;
+        _showHidden = settings.ShowHidden;
         if (inbox is not null) inbox.Changed += () => Avalonia.Threading.Dispatcher.UIThread.Post(RefreshAlertMarkers);
         _appSettings = settings; _settingsStore = settingsStore;
         _sortIndex = Math.Max(0, Array.FindIndex(SortValues, v => v == settings.FeedSort));
@@ -71,6 +73,9 @@ public sealed partial class LiveFeedViewModel : ViewModelBase
         CvePane = new FeedPane("CVEs", FetchCvesAsync, () => EmptyTextFor("CVEs match these filters."));
         NewsPane = new FeedPane("News", FetchNewsAsync, () => EmptyTextFor("news stories in this date range."));
         _controller.ReadChanged += OnReadChanged;
+        _controller.ChangesSeen += OnChangesSeen;
+        CvePane.MarkAllAction = MarkAllCvesAsync;
+        NewsPane.MarkAllAction = MarkAllNewsAsync;
         _controller.SummaryChanged += _ => OnDataChanged();
         sync.DataChanged += (_, _) => OnDataChanged();
         sync.StateChanged += (_, _) => { CvePane.RaiseEmptyText(); NewsPane.RaiseEmptyText(); };
@@ -93,6 +98,13 @@ public sealed partial class LiveFeedViewModel : ViewModelBase
     [ObservableProperty] private string _vendor = "";
     [ObservableProperty] private int _rangeIndex = 1;
     [ObservableProperty] private string _search = "";
+    /// <summary>The "Show hidden" checkbox (remembered in settings): hidden CVEs and news appear with a "Hidden" tag so they can be unhidden.</summary>
+    [ObservableProperty] private bool _showHidden;
+    partial void OnShowHiddenChanged(bool value)
+    {
+        if (_appSettings.ShowHidden != value) { _appSettings.ShowHidden = value; _settingsStore.Save(); }
+        Schedule(cves: true, news: true);
+    }
 
     public bool ShowCves => TypeIndex != 2;
     public bool ShowNews => TypeIndex != 1;
@@ -221,31 +233,134 @@ public sealed partial class LiveFeedViewModel : ViewModelBase
             ExploitedOnly: cves && ExploitedOnly,
             Vendor: string.IsNullOrWhiteSpace(Vendor) ? null : Vendor.Trim(),
             Search: string.IsNullOrWhiteSpace(Search) ? null : Search.Trim(),
-            Since: since, Limit: limit, Offset: offset, Sort: Sort);
+            Since: since, Limit: limit, Offset: offset, Sort: Sort, IncludeHidden: ShowHidden);
     }
 
     private async Task<IReadOnlyList<FeedItemViewModel>> FetchCvesAsync(int offset, int limit, CancellationToken ct)
     {
         var rows = await _cves.QueryAsync(BuildQuery(true, offset, limit), ct);
-        return rows.Select(c => (FeedItemViewModel)new CveItemViewModel(c)
+        IReadOnlyDictionary<string, CveChange> unseen = new Dictionary<string, CveChange>();
+        try { if (rows.Count > 0) unseen = await _cves.GetUnseenChangesAsync(rows.Select(r => r.CveId), ct); }
+        catch (Exception ex) when (ex is not OperationCanceledException) { /* tags are optional */ }
+        return rows.Select(c => (FeedItemViewModel)MakeCveItem(c, unseen)).ToList();
+    }
+
+    private CveItemViewModel MakeCveItem(CveRecord c, IReadOnlyDictionary<string, CveChange> unseen)
+    {
+        CveItemViewModel? item = null;
+        item = new CveItemViewModel(c)
         {
-            OpenCommand = new RelayCommand(() => _controller.OpenCve(c.CveId)),
+            // Opening from the feed while an alert for this CVE is unread shows that alert's changes too.
+            OpenCommand = new RelayCommand(() => _controller.OpenCve(c.CveId, _inbox?.Items.FirstOrDefault(i => i.IsUnread && string.Equals(i.CveId, c.CveId, StringComparison.OrdinalIgnoreCase))?.AlertId)),
+            ToggleReadCommand = new AsyncRelayCommand(() => ToggleCveReadAsync(item!)),
+            ToggleHideCommand = new AsyncRelayCommand(() => ToggleCveHiddenAsync(item!)),
+            CopyIdCommand = new AsyncRelayCommand(async () => { await _shell.CopyTextAsync(c.CveId); _center?.Post("Copied", $"{c.CveId} copied to the clipboard."); }),
+            OpenNvdCommand = new AsyncRelayCommand(() => _shell.OpenUrlAsync($"https://nvd.nist.gov/vuln/detail/{c.CveId}")),
             HasAlertMarker = _inbox?.HasUnreadFor(c.CveId) == true,
-        }).ToList();
+        };
+        if (unseen.TryGetValue(c.CveId, out var ch)) item.UpdatedReason = ChangeFormat.ShortReason(ch);
+        return item;
     }
 
     private async Task<IReadOnlyList<FeedItemViewModel>> FetchNewsAsync(int offset, int limit, CancellationToken ct)
     {
         var rows = await _news.QueryAsync(BuildQuery(false, offset, limit), ct);
-        return rows.Select(n => (FeedItemViewModel)new NewsEntryViewModel(n, _controller.OpenCve)
+        return rows.Select(n => (FeedItemViewModel)MakeNewsItem(n)).ToList();
+    }
+
+    private NewsEntryViewModel MakeNewsItem(NewsItem n)
+    {
+        NewsEntryViewModel? item = null;
+        Func<Task> openArticle = async () =>
         {
-            OpenCommand = new RelayCommand(async () =>
+            await _shell.OpenUrlAsync(n.Url);
+            if (!n.IsRead) { n.IsRead = true; await _news.MarkReadAsync(n.Id, true); }
+            foreach (var i in NewsPane.Items.OfType<NewsEntryViewModel>().Where(x => x.News == n)) i.IsUnread = false;
+        };
+        item = new NewsEntryViewModel(n, _controller.OpenCve)
+        {
+            OpenCommand = new AsyncRelayCommand(openArticle),
+            ToggleReadCommand = new AsyncRelayCommand(async () =>
             {
-                await _shell.OpenUrlAsync(n.Url);
-                if (!n.IsRead) { n.IsRead = true; await _news.MarkReadAsync(n.Id, true); }
-                foreach (var i in NewsPane.Items.OfType<NewsEntryViewModel>().Where(x => x.News == n)) i.IsUnread = false;
+                var read = item!.IsUnread;
+                await _news.MarkReadAsync(n.Id, read);
+                n.IsRead = read; item.IsUnread = !read;
             }),
-        }).ToList();
+            ToggleHideCommand = new AsyncRelayCommand(() => ToggleNewsHiddenAsync(item!)),
+        };
+        return item;
+    }
+
+    // ---- Mark as read / Hide (context menu) ----
+
+    /// <summary>Toggles a CVE card between read (greyed out, stays in the list) and unread.</summary>
+    public async Task ToggleCveReadAsync(CveItemViewModel item)
+    {
+        var read = item.IsUnread;
+        await _cves.MarkReadAsync(item.CveId, read);
+        item.Cve.IsRead = read;
+        _controller.NotifyReadChanged(item.CveId, read); // updates every card of this CVE and the tray count
+        item.IsUnread = !read;
+    }
+
+    /// <summary>Hides (card disappears, with an Undo notification) or, when "Show hidden" is on, unhides a CVE.</summary>
+    public async Task ToggleCveHiddenAsync(CveItemViewModel item)
+    {
+        var hide = !item.IsHidden;
+        await _cves.SetHiddenAsync(item.CveId, hide);
+        item.Cve.IsHidden = hide;
+        _controller.NotifyBulkReadChanged();
+        if (hide && !ShowHidden)
+        {
+            var index = CvePane.Remove(item);
+            _center?.Post($"Hidden {item.CveId}", "", lifetime: TimeSpan.FromSeconds(8), actionText: "Undo", action: async () =>
+            {
+                await _cves.SetHiddenAsync(item.CveId, false);
+                item.Cve.IsHidden = false; item.IsHidden = false;
+                CvePane.Insert(index, item);
+                _controller.NotifyBulkReadChanged();
+            });
+        }
+        else item.IsHidden = hide;
+    }
+
+    public async Task ToggleNewsHiddenAsync(NewsEntryViewModel item)
+    {
+        var hide = !item.IsHidden;
+        await _news.SetHiddenAsync(item.News.Id, hide);
+        item.News.IsHidden = hide;
+        if (hide && !ShowHidden)
+        {
+            var index = NewsPane.Remove(item);
+            _center?.Post("Hidden news story", item.Title, lifetime: TimeSpan.FromSeconds(8), actionText: "Undo", action: async () =>
+            {
+                await _news.SetHiddenAsync(item.News.Id, false);
+                item.News.IsHidden = false; item.IsHidden = false;
+                NewsPane.Insert(index, item);
+            });
+        }
+        else item.IsHidden = hide;
+    }
+
+    private async Task MarkAllCvesAsync()
+    {
+        var n = await _cves.MarkAllReadAsync(BuildQuery(true, 0, int.MaxValue));
+        foreach (var i in CvePane.Items.OfType<CveItemViewModel>()) { i.Cve.IsRead = true; i.IsUnread = false; }
+        _controller.NotifyBulkReadChanged();
+        _center?.Post("Marked as read", n == 1 ? "1 CVE marked as read." : $"{n} CVEs marked as read.");
+    }
+
+    private async Task MarkAllNewsAsync()
+    {
+        var n = await _news.MarkAllReadAsync(BuildQuery(false, 0, int.MaxValue));
+        foreach (var i in NewsPane.Items.OfType<NewsEntryViewModel>()) { i.News.IsRead = true; i.IsUnread = false; }
+        _center?.Post("Marked as read", n == 1 ? "1 news story marked as read." : $"{n} news stories marked as read.");
+    }
+
+    private void OnChangesSeen(string cveId)
+    {
+        foreach (var i in CvePane.Items.OfType<CveItemViewModel>().Where(c => c.CveId.Equals(cveId, StringComparison.OrdinalIgnoreCase)))
+            i.UpdatedReason = null;
     }
 
     private void RefreshAlertMarkers()
@@ -342,6 +457,40 @@ public sealed partial class FeedPane : ObservableObject
         }
         catch (OperationCanceledException) { }
         finally { _loadingMore = false; Changed(); }
+    }
+
+    /// <summary>Set by the Live feed: marks everything matching the current filters as read.</summary>
+    public Func<Task>? MarkAllAction { get; set; }
+    [ObservableProperty] private bool _confirmingMarkAll;
+    public string MarkAllPrompt => HasMore ? $"Mark all {Title} that match the filters as read?" : $"Mark all {Items.Count} {Title} as read?";
+    /// <summary>Asks first when more than 50 items would change (or when more pages exist), otherwise marks straight away.</summary>
+    [RelayCommand]
+    private async Task MarkAllRead()
+    {
+        if (Items.Count == 0) return;
+        if (Items.Count > 50 || HasMore) { OnPropertyChanged(nameof(MarkAllPrompt)); ConfirmingMarkAll = true; return; }
+        await ConfirmMarkAll();
+    }
+    [RelayCommand]
+    private async Task ConfirmMarkAll()
+    {
+        ConfirmingMarkAll = false;
+        if (MarkAllAction is not null) await MarkAllAction();
+    }
+    [RelayCommand] private void CancelMarkAll() => ConfirmingMarkAll = false;
+
+    /// <summary>Removes an item (hidden or dismissed) and returns the index it had, for Undo.</summary>
+    public int Remove(FeedItemViewModel item)
+    {
+        var i = Items.IndexOf(item);
+        if (i >= 0) Items.RemoveAt(i);
+        Changed();
+        return Math.Max(0, i);
+    }
+    public void Insert(int index, FeedItemViewModel item)
+    {
+        Items.Insert(Math.Clamp(index, 0, Items.Count), item);
+        Changed();
     }
 
     private void Changed()

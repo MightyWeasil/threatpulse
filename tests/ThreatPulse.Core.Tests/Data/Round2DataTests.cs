@@ -111,7 +111,7 @@ public class Round2DataTests
                 Assert.Contains("RecommendedAction", cols);
                 Assert.Contains("RecommendedActionSource", cols);
                 Assert.Contains("FixedVersionsJson", cols);
-                Assert.Equal(2, await c.ExecuteScalarAsync<int>("SELECT MAX(version) FROM schema_version"));
+                Assert.Equal(SqliteDatabase.LatestSchemaVersion, await c.ExecuteScalarAsync<int>("SELECT MAX(version) FROM schema_version"));
             }
             var repo = new CveRepository(db);
             var old = await repo.GetAsync("CVE-3-1");

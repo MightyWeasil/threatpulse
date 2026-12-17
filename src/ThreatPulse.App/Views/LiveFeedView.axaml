@@ -7,10 +7,20 @@
   <UserControl.DataTemplates>
     <!-- CVE card -->
     <DataTemplate DataType="vm:CveItemViewModel">
-      <Button Classes="cardbtn" Command="{Binding OpenCommand}" AutomationProperties.Name="{Binding CveId}">
+      <Button Classes="cardbtn" Command="{Binding OpenCommand}" AutomationProperties.Name="{Binding CveId}" Opacity="{Binding CardOpacity}">
+        <Button.ContextMenu>
+          <ContextMenu>
+            <MenuItem Header="Open" Command="{Binding OpenCommand}" />
+            <MenuItem Header="{Binding ReadMenuText}" Command="{Binding ToggleReadCommand}" />
+            <MenuItem Header="{Binding HideMenuText}" Command="{Binding ToggleHideCommand}" />
+            <Separator />
+            <MenuItem Header="Copy CVE ID" Command="{Binding CopyIdCommand}" />
+            <MenuItem Header="Open in NVD" Command="{Binding OpenNvdCommand}" />
+          </ContextMenu>
+        </Button.ContextMenu>
         <Border Classes="card" Padding="0" ClipToBounds="True">
           <Grid ColumnDefinitions="Auto,4,*">
-            <Border Width="5" Background="{DynamicResource AlertMarkBrush}" IsVisible="{Binding HasAlertMarker}" ToolTip.Tip="New alert for this CVE. Open it to clear the marker." />
+            <Border Width="5" Background="{DynamicResource AlertMarkBrush}" IsVisible="{Binding ShowAlertMarker}" ToolTip.Tip="New alert for this CVE. Open it to clear the marker." />
             <Border Grid.Column="1" Background="{DynamicResource ExploitedBgBrush}" IsVisible="{Binding InKev}" />
             <Grid Grid.Column="2" ColumnDefinitions="28,*" Margin="0,12,16,12">
               <Ellipse Width="8" Height="8" Fill="{DynamicResource AccentBrush}" IsVisible="{Binding IsUnread}" VerticalAlignment="Top" HorizontalAlignment="Center" Margin="0,5,0,0" />
@@ -30,6 +40,12 @@
                     <Border Classes="chip" IsVisible="{Binding HasEpss}" VerticalAlignment="Center" ToolTip.Tip="{DynamicResource Glossary.Epss}">
                       <TextBlock Text="{Binding EpssText}" />
                     </Border>
+                    <Border Classes="updatedtag" IsVisible="{Binding HasUpdate}" VerticalAlignment="Center" ToolTip.Tip="{DynamicResource Glossary.UpdatedTag}">
+                      <TextBlock Text="{Binding UpdatedText}" />
+                    </Border>
+                    <Border Classes="chip" IsVisible="{Binding IsHidden}" VerticalAlignment="Center" ToolTip.Tip="{DynamicResource Glossary.HiddenTag}">
+                      <TextBlock Text="Hidden" FontWeight="SemiBold" />
+                    </Border>
                   </StackPanel>
                   <TextBlock Grid.Column="1" Text="{Binding RelativeTime}" Classes="muted caption" VerticalAlignment="Center" ToolTip.Tip="{Binding ExactTime}" />
                 </Grid>
@@ -47,7 +63,14 @@
     </DataTemplate>
     <!-- News card -->
     <DataTemplate DataType="vm:NewsEntryViewModel">
-      <Button Classes="cardbtn" Command="{Binding OpenCommand}" AutomationProperties.Name="{Binding Title}">
+      <Button Classes="cardbtn" Command="{Binding OpenCommand}" AutomationProperties.Name="{Binding Title}" Opacity="{Binding CardOpacity}">
+        <Button.ContextMenu>
+          <ContextMenu>
+            <MenuItem Header="Open article" Command="{Binding OpenCommand}" />
+            <MenuItem Header="{Binding ReadMenuText}" Command="{Binding ToggleReadCommand}" />
+            <MenuItem Header="{Binding HideMenuText}" Command="{Binding ToggleHideCommand}" />
+          </ContextMenu>
+        </Button.ContextMenu>
         <Border Classes="card" Padding="0" ClipToBounds="True">
           <Grid ColumnDefinitions="4,28,*" Margin="0,12,16,12">
             <Ellipse Grid.Column="1" Width="8" Height="8" Fill="{DynamicResource AccentBrush}" IsVisible="{Binding IsUnread}" VerticalAlignment="Top" HorizontalAlignment="Center" Margin="0,5,0,0" />
@@ -56,6 +79,7 @@
                 <StackPanel Orientation="Horizontal" Spacing="8">
                   <Border Classes="chip" ToolTip.Tip="A security news story from one of your feeds. Click to read it in your browser."><TextBlock Text="NEWS" FontWeight="SemiBold" /></Border>
                   <TextBlock Text="{Binding Source}" Classes="accent" FontWeight="SemiBold" FontSize="12" VerticalAlignment="Center" />
+                  <Border Classes="chip" IsVisible="{Binding IsHidden}" VerticalAlignment="Center" ToolTip.Tip="{DynamicResource Glossary.HiddenTag}"><TextBlock Text="Hidden" FontWeight="SemiBold" /></Border>
                 </StackPanel>
                 <TextBlock Grid.Column="1" Text="{Binding RelativeTime}" Classes="muted caption" VerticalAlignment="Center" ToolTip.Tip="{Binding ExactTime}" />
               </Grid>
@@ -129,6 +153,7 @@
           <TextBlock Text="Sort:" Classes="muted" VerticalAlignment="Center" />
           <ComboBox Name="SortBox" ItemsSource="{Binding SortOptions}" SelectedIndex="{Binding SortIndex}" MinWidth="150" MinHeight="32" AutomationProperties.Name="Sort order" />
         </StackPanel>
+        <CheckBox IsChecked="{Binding ShowHidden}" Content="Show hidden" AutomationProperties.Name="Show hidden" Margin="0,0,12,8" VerticalAlignment="Center" MinHeight="32" ToolTip.Tip="{DynamicResource Glossary.ShowHidden}" />
         <TextBlock Text="{Binding CountText}" Classes="muted caption" VerticalAlignment="Center" Margin="4,0,0,8" />
       </WrapPanel>
     </Border>
@@ -138,11 +163,21 @@
     <Grid Grid.Row="1" Name="Panes" RowDefinitions="*,Auto,*">
     <!-- CVEs pane -->
     <DockPanel Grid.Row="0" IsVisible="{Binding ShowCves}">
-      <Border DockPanel.Dock="Top" IsVisible="{Binding IsSplit}" Padding="24,10,24,0">
-        <StackPanel Orientation="Horizontal" Spacing="8">
-          <PathIcon Data="{StaticResource IconShield}" Width="13" Height="13" Foreground="{DynamicResource TextSecondaryBrush}" />
-          <TextBlock Text="{Binding CvePane.Header}" FontWeight="SemiBold" FontSize="13" Classes="secondary" VerticalAlignment="Center" />
-        </StackPanel>
+      <Border DockPanel.Dock="Top" Padding="24,8,24,0">
+        <Grid ColumnDefinitions="*,Auto" MinHeight="30">
+          <StackPanel Orientation="Horizontal" Spacing="8" IsVisible="{Binding IsSplit}">
+            <PathIcon Data="{StaticResource IconShield}" Width="13" Height="13" Foreground="{DynamicResource TextSecondaryBrush}" />
+            <TextBlock Text="{Binding CvePane.Header}" FontWeight="SemiBold" FontSize="13" Classes="secondary" VerticalAlignment="Center" />
+          </StackPanel>
+          <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+            <TextBlock Text="{Binding CvePane.MarkAllPrompt}" IsVisible="{Binding CvePane.ConfirmingMarkAll}" VerticalAlignment="Center" FontSize="12" />
+            <Button Classes="btn sm primary" Command="{Binding CvePane.ConfirmMarkAllCommand}" IsVisible="{Binding CvePane.ConfirmingMarkAll}" Content="Yes, mark as read" AutomationProperties.Name="Confirm mark all CVEs as read" />
+            <Button Classes="btn sm" Command="{Binding CvePane.CancelMarkAllCommand}" IsVisible="{Binding CvePane.ConfirmingMarkAll}" Content="Cancel" AutomationProperties.Name="Cancel" />
+            <Button Classes="btn sm" Command="{Binding CvePane.MarkAllReadCommand}" IsVisible="{Binding !CvePane.ConfirmingMarkAll}" AutomationProperties.Name="Mark all CVEs as read" ToolTip.Tip="{DynamicResource Glossary.MarkAllRead}">
+              <StackPanel Orientation="Horizontal" Spacing="6"><PathIcon Data="{StaticResource IconCheck}" Width="12" Height="12" /><TextBlock Text="Mark all as read" /></StackPanel>
+            </Button>
+          </StackPanel>
+        </Grid>
       </Border>
       <Panel>
         <ListBox Name="CveList" Classes="plain" ItemsSource="{Binding CvePane.Items}" Padding="24,10,24,12"
@@ -159,12 +194,22 @@
                   AutomationProperties.Name="Resize CVE and news panes" />
     <!-- News pane -->
     <DockPanel Grid.Row="2" IsVisible="{Binding ShowNews}">
-      <Border DockPanel.Dock="Top" IsVisible="{Binding IsSplit}" Padding="24,10,24,0">
-        <StackPanel Orientation="Horizontal" Spacing="8">
-          <PathIcon Data="{StaticResource IconFeed}" Width="13" Height="13" Foreground="{DynamicResource TextSecondaryBrush}" />
-          <TextBlock Text="{Binding NewsPane.Header}" FontWeight="SemiBold" FontSize="13" Classes="secondary" VerticalAlignment="Center" />
-          <TextBlock Text="{Binding NewsSortNote}" IsVisible="{Binding HasNewsSortNote}" Classes="muted caption" VerticalAlignment="Center" />
-        </StackPanel>
+      <Border DockPanel.Dock="Top" Padding="24,8,24,0">
+        <Grid ColumnDefinitions="*,Auto" MinHeight="30">
+          <StackPanel Orientation="Horizontal" Spacing="8" IsVisible="{Binding IsSplit}">
+            <PathIcon Data="{StaticResource IconFeed}" Width="13" Height="13" Foreground="{DynamicResource TextSecondaryBrush}" />
+            <TextBlock Text="{Binding NewsPane.Header}" FontWeight="SemiBold" FontSize="13" Classes="secondary" VerticalAlignment="Center" />
+            <TextBlock Text="{Binding NewsSortNote}" IsVisible="{Binding HasNewsSortNote}" Classes="muted caption" VerticalAlignment="Center" />
+          </StackPanel>
+          <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+            <TextBlock Text="{Binding NewsPane.MarkAllPrompt}" IsVisible="{Binding NewsPane.ConfirmingMarkAll}" VerticalAlignment="Center" FontSize="12" />
+            <Button Classes="btn sm primary" Command="{Binding NewsPane.ConfirmMarkAllCommand}" IsVisible="{Binding NewsPane.ConfirmingMarkAll}" Content="Yes, mark as read" AutomationProperties.Name="Confirm mark all news as read" />
+            <Button Classes="btn sm" Command="{Binding NewsPane.CancelMarkAllCommand}" IsVisible="{Binding NewsPane.ConfirmingMarkAll}" Content="Cancel" AutomationProperties.Name="Cancel" />
+            <Button Classes="btn sm" Command="{Binding NewsPane.MarkAllReadCommand}" IsVisible="{Binding !NewsPane.ConfirmingMarkAll}" AutomationProperties.Name="Mark all news as read" ToolTip.Tip="{DynamicResource Glossary.MarkAllRead}">
+              <StackPanel Orientation="Horizontal" Spacing="6"><PathIcon Data="{StaticResource IconCheck}" Width="12" Height="12" /><TextBlock Text="Mark all as read" /></StackPanel>
+            </Button>
+          </StackPanel>
+        </Grid>
       </Border>
       <Border DockPanel.Dock="Top" IsVisible="{Binding ShowNewsNoteOnly}" Padding="24,10,24,0">
         <TextBlock Text="{Binding NewsSortNote}" Classes="muted caption" />

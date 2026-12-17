@@ -279,7 +279,7 @@ public sealed partial class SettingsViewModel : ViewModelBase
         PauseAiOnBattery = s.PauseAiOnBattery;
         _pauseAiWhileGaming = s.PauseAiWhileGaming;
         _useGpuForLocalAi = s.UseGpuForLocalAi;
-        IdleUnloadOptions = [new(1, "1 minute"), new(2, "2 minutes"), new(5, "5 minutes"), new(10, "10 minutes")];
+        IdleUnloadOptions = [new(1, "1 minute"), new(2, "2 minutes (default)"), new(5, "5 minutes"), new(10, "10 minutes")];
         _idleUnload = IdleUnloadOptions.OrderBy(o => Math.Abs(o.Value - s.EngineIdleUnloadMinutes)).First();
         foreach (var v in VendorCatalog.Common) { var p = new VendorPickViewModel(v); p.PropertyChanged += OnVendorChipChanged; CommonVendors.Add(p); }
         _ownModeIndex = s.LocalEngineMode switch { LocalEngineMode.OwnLlamaCpp => 1, LocalEngineMode.ExternalUrl => 2, _ => 0 };
@@ -305,6 +305,8 @@ public sealed partial class SettingsViewModel : ViewModelBase
         _startWithWindows = _startup.IsSupported ? _startup.IsEnabled() : s.StartWithWindows;
         _themeIndex = Array.IndexOf(ThemeOptions, s.Theme) is var i and >= 0 ? i : 0;
         InitFeedsAndEmail(services);
+        InitModelFolder(services);
+        InitReportBug(services);
         _loading = false;
     }
 
@@ -348,6 +350,7 @@ public sealed partial class SettingsViewModel : ViewModelBase
     private void RefreshModels()
     {
         foreach (var m in Models) m.Refresh();
+        if (!_dl.IsDownloading) RefreshModelFolder();
         OnPropertyChanged(nameof(IsDownloadActive));
         OnPropertyChanged(nameof(DownloadError));
         OnPropertyChanged(nameof(HasDownloadError));

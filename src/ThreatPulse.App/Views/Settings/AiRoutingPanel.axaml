@@ -1,0 +1,27 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:ThreatPulse.App.ViewModels"
+             x:Class="ThreatPulse.App.Views.Settings.AiRoutingPanel"
+             x:DataType="vm:SettingsViewModel">
+  <UserControl.Styles>
+    <Style Selector="TextBlock.label"><Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}" /><Setter Property="VerticalAlignment" Value="Center" /></Style>
+  </UserControl.Styles>
+  <!-- Shared by "Local AI Model" and "Cloud AI": both instances bind the same Routing rows, so a change in one shows in the other. -->
+  <StackPanel Spacing="8">
+    <TextBlock Text="Which AI handles each task" Classes="h3" ToolTip.Tip="{DynamicResource Glossary.Routing}" />
+    <ItemsControl ItemsSource="{Binding Routing}">
+      <ItemsControl.ItemTemplate>
+        <DataTemplate x:DataType="vm:RoutingRowViewModel">
+          <Grid ColumnDefinitions="200,220,*" Margin="0,0,0,8">
+            <TextBlock Text="{Binding Label}" Classes="label" />
+            <ComboBox Grid.Column="1" ItemsSource="{Binding Options}" SelectedItem="{Binding Selected}" HorizontalAlignment="Stretch" AutomationProperties.Name="{Binding Label}" />
+            <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="6" Margin="12,0,0,0" VerticalAlignment="Center" IsVisible="{Binding ShowClaudeWarning}">
+              <PathIcon Data="{StaticResource IconWarning}" Width="14" Height="14" Foreground="{DynamicResource AlertMarkBrush}" VerticalAlignment="Top" />
+              <TextBlock Text="{Binding ClaudeWarningText}" Classes="caption" Foreground="{DynamicResource TextBrush}" TextWrapping="Wrap" MaxWidth="320" />
+            </StackPanel>
+          </Grid>
+        </DataTemplate>
+      </ItemsControl.ItemTemplate>
+    </ItemsControl>
+  </StackPanel>
+</UserControl>

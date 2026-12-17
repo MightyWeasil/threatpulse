@@ -163,11 +163,13 @@ public class EmailNotifierTests
     public async Task Briefing_is_sent_as_body_only_when_selected()
     {
         var n = N();
-        var r = await n.SendBriefingAsync(new DateOnly(2026, 12, 1), "# Briefing\n- one");
+        var r = await n.SendBriefingAsync(new DateOnly(2026, 12, 1), "# Briefing\n## Top items\n- one");
         Assert.True(r.Sent);
         var m = _smtp.Sent[0].Msg;
         Assert.Equal("[ThreatPulse] Daily briefing 2026-12-01", m.Subject);
-        Assert.StartsWith("# Briefing", m.TextBody);
+        Assert.StartsWith("ThreatPulse daily briefing", m.TextBody);
+        Assert.DoesNotContain("# Briefing", m.TextBody);
+        Assert.Contains("<h2 ", m.HtmlBody);
         _s.Email.Kinds = [AlertKindName.ExploitedWatchlist];
         Assert.False((await n.SendBriefingAsync(new DateOnly(2026, 12, 2), "x")).Sent);
     }

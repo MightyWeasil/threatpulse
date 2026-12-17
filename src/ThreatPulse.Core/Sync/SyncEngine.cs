@@ -80,9 +80,11 @@ public sealed class SyncEngine : ISyncRunner
         private DateTimeOffset BackfillStart => now - TimeSpan.FromDays(Math.Max(1, settings.BackfillDays));
 
         private DateTimeOffset _startCursor;
+        private long _startChangeId;
 
         public async Task ExecuteAsync(CancellationToken ct)
         {
+            _startChangeId = await e._cves.GetLastChangeIdAsync(ct);
             _startCursor = await Cursor(SyncKeys.CveListLast);
             await Isolated("CVE List", 0, "Fetching CVE List changes", CveListAsync, ct);
             await Isolated("NVD", 25, "Fetching NVD updates", NvdAsync, ct);
@@ -96,7 +98,9 @@ public sealed class SyncEngine : ISyncRunner
             result.NewCves = _newIds.Count;
             result.UpdatedCves = _changedIds.Count - _newIds.Count;
             result.NewKevEntries = _kevNewIds.Count;
-            var alertIds = _changedIds.Concat(_kevNewIds).Concat(_epssAlertIds).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+            foreach (var g in (await e._cves.GetChangesAfterAsync(_startChangeId, ct)).GroupBy(c => c.CveId, StringComparer.OrdinalIgnoreCase))
+                result.Changes[g.Key] = g.OrderBy(c => (int)c.Kind).ThenBy(c => c.Id).ToList();
+            var alertIds = _changedIds.Concat(_kevNewIds).Concat(_epssAlertIds).Concat(result.Changes.Keys).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
             if (alertIds.Count > 0)
                 result.ChangedCves.AddRange(await e._cves.GetManyAsync(alertIds, ct));
         }
@@ -133,7 +137,7 @@ public sealed class SyncEngine : ISyncRunner
             || (inc.Cwe is not null && inc.Cwe != old.Cwe);
 
         /// <summary>Upserts and tracks which records are new / materially changed.</summary>
-        private async Task UpsertTrackedAsync(IReadOnlyList<CveRecord> records, CancellationToken ct)
+        private async Task UpsertTrackedAsync(IReadOnlyList<CveRecord> records, string source, CancellationToken ct)
         {
             if (records.Count == 0) return;
             var existing = (await e._cves.GetManyAsync(records.Select(r => r.CveId), ct))
@@ -143,7 +147,7 @@ public sealed class SyncEngine : ISyncRunner
                 if (!existing.TryGetValue(r.CveId, out var old)) { _newIds.Add(r.CveId); _changedIds.Add(r.CveId); }
                 else if (Materially(old, r)) _changedIds.Add(r.CveId);
             }
-            await e._cves.UpsertAsync(records, ct);
+            await e._cves.UpsertTrackedAsync(records, source, _newIds, ct);
         }
 
         private async Task CveListAsync(CancellationToken ct)
@@ -171,7 +175,7 @@ public sealed class SyncEngine : ISyncRunner
                     var n = Interlocked.Increment(ref done);
                     if (n % 50 == 0) e.Report($"Fetching CVE records ({n:N0} of {ids.Count:N0})", 5 + 20 * n / Math.Max(1, ids.Count));
                 });
-                await UpsertTrackedAsync(fetched.ToList(), ct);
+                await UpsertTrackedAsync(fetched.ToList(), "cve-list", ct);
                 e.PartialDataSaved?.Invoke(e, EventArgs.Empty);
             }
             if (failures > 0)
@@ -185,7 +189,7 @@ public sealed class SyncEngine : ISyncRunner
             var since = await Cursor(SyncKeys.NvdLast);
             if (since >= now) return;
             var records = await e._nvd.GetModifiedAsync(since, now, ct);
-            await UpsertTrackedAsync(records, ct);
+            await UpsertTrackedAsync(records, "nvd", ct);
             await SetCursor(SyncKeys.NvdLast, now, ct);
         }
 
@@ -241,7 +245,7 @@ public sealed class SyncEngine : ISyncRunner
                 else continue;
                 stubs.Add(stub);
             }
-            if (stubs.Count > 0) await e._cves.UpsertAsync(stubs, ct);
+            if (stubs.Count > 0) await e._cves.UpsertTrackedAsync(stubs, "msrc", _newIds, ct);
             await e._kv.SetAsync(SyncKeys.MsrcDate, today, ct);
         }
 

@@ -122,9 +122,27 @@ public sealed class SqliteDatabase : IDatabase
         ALTER TABLE cves ADD COLUMN RecommendedActionSource TEXT;
         ALTER TABLE cves ADD COLUMN FixedVersionsJson TEXT;
         """,
+        // v3: change tracking (what changed on a CVE and why an alert fired) + hide flag on CVEs and news.
+        """
+        CREATE TABLE cve_changes (
+            Id INTEGER PRIMARY KEY AUTOINCREMENT,
+            CveId TEXT NOT NULL,
+            Kind TEXT NOT NULL,
+            Field TEXT NOT NULL DEFAULT '',
+            OldValue TEXT,
+            NewValue TEXT,
+            Source TEXT NOT NULL DEFAULT '',
+            ChangedAt TEXT NOT NULL,
+            AlertId TEXT,
+            Seen INTEGER NOT NULL DEFAULT 0
+        );
+        CREATE INDEX ix_changes_cve ON cve_changes(CveId);
+        ALTER TABLE cves ADD COLUMN IsHidden INTEGER NOT NULL DEFAULT 0;
+        ALTER TABLE news ADD COLUMN IsHidden INTEGER NOT NULL DEFAULT 0;
+        """,
     ];
 
-    public const int LatestSchemaVersion = 2;
+    public const int LatestSchemaVersion = 3;
 
     public async Task InitializeAsync(CancellationToken ct = default)
     {

@@ -1,24 +1,54 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:vm="using:ThreatPulse.App.ViewModels"
+             xmlns:st="using:ThreatPulse.App.Views.Settings"
              x:Class="ThreatPulse.App.Views.Settings.AiModelSection"
              x:DataType="vm:SettingsViewModel">
   <UserControl.Styles>
     <Style Selector="TextBlock.label"><Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}" /><Setter Property="VerticalAlignment" Value="Center" /></Style>
     <Style Selector="Border.card > StackPanel > Grid.row"><Setter Property="MinHeight" Value="36" /></Style>
   </UserControl.Styles>
+  <Panel>
   <ScrollViewer HorizontalScrollBarVisibility="Disabled">
     <StackPanel Margin="24,20,24,32" MaxWidth="900" HorizontalAlignment="Stretch" Spacing="16">
       <Border Classes="card">
         <StackPanel Spacing="12">
           <StackPanel Spacing="2">
-            <TextBlock Text="AI model" Classes="h2" ToolTip.Tip="{DynamicResource Glossary.LocalAi}" />
+            <TextBlock Text="Local AI Model" Classes="h2" ToolTip.Tip="{DynamicResource Glossary.LocalAi}" />
             <TextBlock Text="Summaries run on a model on this PC. Nothing is sent anywhere unless you connect a cloud AI below." Classes="muted" TextWrapping="Wrap" />
           </StackPanel>
           <Border Classes="chip" Padding="10,6" CornerRadius="8" HorizontalAlignment="Left">
             <StackPanel Orientation="Horizontal" Spacing="8">
               <TextBlock Text="Detected hardware" Classes="muted" FontSize="12" />
               <TextBlock Text="{Binding HardwareText}" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource TextBrush}" />
+            </StackPanel>
+          </Border>
+
+          <!-- Model folder -->
+          <Border Background="{DynamicResource SurfaceAltBrush}" CornerRadius="8" Padding="14,12">
+            <StackPanel Spacing="8">
+              <TextBlock Text="Model folder" FontWeight="SemiBold" FontSize="14" ToolTip.Tip="{DynamicResource Glossary.ModelFolder}" />
+              <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+                <StackPanel Spacing="2" VerticalAlignment="Center">
+                  <TextBlock Text="{Binding ModelFolderPath}" Classes="mono" FontSize="12" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding ModelFolderPath}" AutomationProperties.Name="Model folder path" />
+                  <StackPanel Orientation="Horizontal" Spacing="14">
+                    <TextBlock Text="{Binding ModelFolderUsedText}" Classes="muted caption" />
+                    <TextBlock Text="{Binding ModelFolderFreeText}" Classes="muted caption" />
+                  </StackPanel>
+                </StackPanel>
+                <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                  <Button Classes="btn" Command="{Binding ChangeModelFolderCommand}" Content="Change…" AutomationProperties.Name="Change model folder" ToolTip.Tip="{DynamicResource Glossary.ChangeModelFolder}" />
+                  <Button Classes="btn" Command="{Binding OpenModelFolderCommand}" IsEnabled="{Binding !ModelFolderMissing}" Content="Open folder" AutomationProperties.Name="Open model folder" />
+                </StackPanel>
+              </Grid>
+              <Border Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource AlertMarkBrush}" BorderThickness="1" CornerRadius="6" Padding="10,8" IsVisible="{Binding ModelFolderMissing}">
+                <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8">
+                  <PathIcon Data="{StaticResource IconWarning}" Width="14" Height="14" Foreground="{DynamicResource AlertMarkBrush}" VerticalAlignment="Center" />
+                  <TextBlock Grid.Column="1" Text="Model folder not found. The drive may be unplugged or the folder was removed." Foreground="{DynamicResource AlertMarkBrush}" FontWeight="SemiBold" TextWrapping="Wrap" VerticalAlignment="Center" />
+                  <Button Grid.Column="2" Classes="btn" Command="{Binding ChangeModelFolderCommand}" Content="Choose again" AutomationProperties.Name="Choose again" />
+                </Grid>
+              </Border>
+              <TextBlock Text="{Binding ModelFolderNote}" IsVisible="{Binding HasModelFolderNote}" Classes="secondary caption" TextWrapping="Wrap" />
             </StackPanel>
           </Border>
           <TextBlock Text="{Binding DownloadError}" IsVisible="{Binding HasDownloadError}" Foreground="#B91C1C" TextWrapping="Wrap" />
@@ -137,9 +167,50 @@
               <TextBlock Text="Unload model after idle for" Classes="label" />
               <ComboBox Grid.Column="1" ItemsSource="{Binding IdleUnloadOptions}" SelectedItem="{Binding IdleUnload}" HorizontalAlignment="Stretch" AutomationProperties.Name="Unload model after idle minutes" />
             </Grid>
+            <StackPanel Orientation="Horizontal" Spacing="12" Margin="0,4,0,0">
+              <Button Classes="btn link" Command="{Binding ResetLocalAiDefaultsCommand}" Content="Reset to defaults" AutomationProperties.Name="Reset to defaults" ToolTip.Tip="{DynamicResource Glossary.ResetLocalAi}" />
+              <TextBlock Text="{Binding LocalAiResetNote}" Classes="muted caption" VerticalAlignment="Center" TextWrapping="Wrap" />
+            </StackPanel>
           </StackPanel>
+          <Border BorderBrush="{DynamicResource BorderSoftBrush}" BorderThickness="0,1,0,0" Padding="0,16,0,0" Margin="0,8,0,0">
+            <st:AiRoutingPanel />
+          </Border>
         </StackPanel>
       </Border>
     </StackPanel>
   </ScrollViewer>
+  <!-- Move models dialog -->
+  <Border Background="#99000000" IsVisible="{Binding ShowMoveDialog}">
+    <Border Classes="card" Width="540" HorizontalAlignment="Center" VerticalAlignment="Center" Padding="20">
+      <StackPanel Spacing="12">
+        <TextBlock Text="{Binding MoveDialogTitle}" Classes="h3" />
+        <TextBlock Text="{Binding PendingFolder}" Classes="mono" FontSize="12" TextWrapping="Wrap" AutomationProperties.Name="New model folder" />
+        <TextBlock Text="{Binding MoveDialogText}" Classes="secondary" TextWrapping="Wrap" />
+        <ItemsControl ItemsSource="{Binding MoveWarnings}" IsVisible="{Binding HasMoveWarnings}">
+          <ItemsControl.ItemTemplate>
+            <DataTemplate x:DataType="x:String">
+              <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8" Margin="0,2,0,0">
+                <PathIcon Data="{StaticResource IconWarning}" Width="14" Height="14" Foreground="{DynamicResource AlertMarkBrush}" VerticalAlignment="Top" Margin="0,2,0,0" />
+                <TextBlock Grid.Column="1" Text="{Binding}" Classes="caption" Foreground="{DynamicResource TextBrush}" TextWrapping="Wrap" />
+              </Grid>
+            </DataTemplate>
+          </ItemsControl.ItemTemplate>
+        </ItemsControl>
+        <StackPanel Spacing="4" IsVisible="{Binding IsMoving}">
+          <ProgressBar Classes="slim" Minimum="0" Maximum="100" Value="{Binding MovePercent}" />
+          <TextBlock Text="{Binding MoveProgressText}" Classes="muted caption" />
+          <TextBlock Text="Each file is checked after copying, then the old copy is deleted." Classes="muted caption" />
+        </StackPanel>
+        <TextBlock Text="{Binding MoveError}" IsVisible="{Binding HasMoveError}" Foreground="{DynamicResource AlertMarkBrush}" TextWrapping="Wrap" />
+        <WrapPanel HorizontalAlignment="Right">
+          <Button Classes="btn" Command="{Binding CancelMoveCommand}" Margin="8,0,0,0" Content="Cancel" AutomationProperties.Name="Cancel" />
+          <Button Classes="btn" Command="{Binding StartEmptyCommand}" IsEnabled="{Binding IsNotMoving}" Margin="8,0,0,0" AutomationProperties.Name="Start empty there" ToolTip.Tip="{DynamicResource Glossary.StartEmpty}">
+            <TextBlock Text="{Binding StartEmptyLabel}" />
+          </Button>
+          <Button Classes="btn primary" Command="{Binding MoveModelsCommand}" IsVisible="{Binding CanMoveModels}" IsEnabled="{Binding IsNotMoving}" Margin="8,0,0,0" Content="Move my models there" AutomationProperties.Name="Move my models there" ToolTip.Tip="{DynamicResource Glossary.MoveModels}" />
+        </WrapPanel>
+      </StackPanel>
+    </Border>
+  </Border>
+  </Panel>
 </UserControl>

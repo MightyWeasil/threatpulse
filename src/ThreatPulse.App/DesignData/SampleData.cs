@@ -68,6 +68,34 @@ public static class SampleData
         };
     }
 
+    /// <summary>
+    /// Recorded changes for a few samples (what the Live feed "Updated" tag, the CVE page "What's new" banner and the Change history show).
+    /// Newer ones are unseen; older ones are already seen.
+    /// </summary>
+    public static IReadOnlyList<CveChange> Changes(DateTimeOffset now)
+    {
+        CveChange C(string id, CveChangeKind k, string field, string? o, string? n, string src, double hoursAgo, bool seen = false) =>
+            new(id, k, field, o, n, src, now.AddHours(-hoursAgo)) { Seen = seen };
+        var kevDate = DateOnly.FromDateTime(now.Date).ToString("d MMM yyyy", System.Globalization.CultureInfo.CurrentCulture);
+        return
+        [
+            C("CVE-2026-31044", CveChangeKind.AddedToKev, "CISA KEV", null, kevDate, "CISA KEV", 0.8),
+            C("CVE-2026-31044", CveChangeKind.SeverityRaised, "CVSS", "7.5", "9.8", "NVD", 1.0),
+            C("CVE-2026-31044", CveChangeKind.FixAvailable, "Fix", null, "FortiOS 7.4.9", "Vendor CNA", 1.1),
+            C("CVE-2026-31044", CveChangeKind.EpssRose, "EPSS", "12%", "95%", "FIRST EPSS", 1.5),
+            C("CVE-2026-31044", CveChangeKind.NewReferences, "References", null, "https://github.com/advisories/CVE-2026-31044", "NVD", 1.8),
+            C("CVE-2026-31044", CveChangeKind.RelatedNews, "Related news", null, "Fortinet warns of actively exploited FortiOS SSL-VPN authentication bypass", "News feeds", 1.5),
+            C("CVE-2026-31044", CveChangeKind.DescriptionChanged, "Description", "Awaiting analysis.", "An improper authentication vulnerability in the SSL-VPN web portal of FortiOS...", "Vendor CNA", 30, seen: true),
+            C("CVE-2026-31190", CveChangeKind.EpssRose, "EPSS", "8%", "91%", "FIRST EPSS", 2.0),
+            C("CVE-2026-31190", CveChangeKind.RecommendedActionChanged, "Fix", null, "Install version 22.7R2.4 or later", "NVD", 2.2),
+            C("CVE-2026-31190", CveChangeKind.NewReferences, "References", null, "https://github.com/advisories/CVE-2026-31190", "NVD", 2.4),
+            C("CVE-2026-30871", CveChangeKind.RansomwareUse, "Ransomware use", "Unknown", "Known", "CISA KEV", 2.9),
+            C("CVE-2026-31105", CveChangeKind.SeverityRaised, "CVSS", "8.1", "9.6", "NVD", 18),
+            C("CVE-2026-31377", CveChangeKind.FixAvailable, "Fix", null, "ESXi 8.0 U3d", "Vendor CNA", 11),
+            C("CVE-2026-30512", CveChangeKind.AddedToKev, "CISA KEV", null, kevDate, "CISA KEV", 40, seen: true),
+        ];
+    }
+
     /// <summary>Vendor suggestions with counts (what ICveRepository.GetTopVendorsAsync would return), most common first.</summary>
     public static IReadOnlyList<VendorCount> TopVendors { get; } =
     [

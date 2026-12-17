@@ -10,7 +10,48 @@ namespace ThreatPulse.App.DesignData;
 public sealed class FakeCveRepository : ICveRepository
 {
     private readonly List<CveRecord> _cves;
-    public FakeCveRepository(DateTimeOffset? now = null) => _cves = SampleData.Cves(now ?? DateTimeOffset.Now).ToList();
+    private readonly List<CveChange> _changes;
+    private long _nextChangeId = 1;
+    public FakeCveRepository(DateTimeOffset? now = null)
+    {
+        var t = now ?? DateTimeOffset.Now;
+        _cves = SampleData.Cves(t).ToList();
+        _changes = SampleData.Changes(t).Select(c => c with { Id = _nextChangeId++ }).ToList();
+    }
+
+    /// <summary>For tests: records a change (unseen unless told otherwise).</summary>
+    public void AddChange(CveChange change) => _changes.Add(change with { Id = _nextChangeId++ });
+    public IReadOnlyList<CveChange> AllChanges => _changes;
+    public Task SetHiddenAsync(string cveId, bool hidden, CancellationToken ct = default)
+    {
+        var c = _cves.FirstOrDefault(x => x.CveId.Equals(cveId, StringComparison.OrdinalIgnoreCase));
+        if (c is not null) c.IsHidden = hidden;
+        return Task.CompletedTask;
+    }
+    public async Task<int> MarkAllReadAsync(FeedQuery query, CancellationToken ct = default)
+    {
+        var rows = await QueryAsync(query with { Limit = int.MaxValue, Offset = 0 }, ct);
+        var n = 0;
+        foreach (var c in rows) if (!c.IsRead) { c.IsRead = true; n++; }
+        return n;
+    }
+    public Task<IReadOnlyList<CveChange>> GetChangesAsync(string cveId, CancellationToken ct = default) =>
+        Task.FromResult<IReadOnlyList<CveChange>>(_changes.Where(c => c.CveId.Equals(cveId, StringComparison.OrdinalIgnoreCase)).OrderByDescending(c => c.ChangedAt).ToList());
+    public Task<IReadOnlyDictionary<string, CveChange>> GetUnseenChangesAsync(IEnumerable<string> cveIds, CancellationToken ct = default)
+    {
+        var set = cveIds.ToHashSet(StringComparer.OrdinalIgnoreCase);
+        // Most important unseen change per CVE = lowest CveChangeKind value.
+        IReadOnlyDictionary<string, CveChange> r = _changes.Where(c => !c.Seen && set.Contains(c.CveId))
+            .GroupBy(c => c.CveId, StringComparer.OrdinalIgnoreCase)
+            .ToDictionary(g => g.Key, g => g.OrderBy(c => (int)c.Kind).ThenByDescending(c => c.ChangedAt).First(), StringComparer.OrdinalIgnoreCase);
+        return Task.FromResult(r);
+    }
+    public Task MarkChangesSeenAsync(string cveId, CancellationToken ct = default)
+    {
+        for (var i = 0; i < _changes.Count; i++)
+            if (_changes[i].CveId.Equals(cveId, StringComparison.OrdinalIgnoreCase) && !_changes[i].Seen) _changes[i] = _changes[i] with { Seen = true };
+        return Task.CompletedTask;
+    }
 
     public Task UpsertAsync(IEnumerable<CveRecord> cves, CancellationToken ct = default)
     {
@@ -28,6 +69,7 @@ public sealed class FakeCveRepository : ICveRepository
     {
         IEnumerable<CveRecord> r = _cves;
         if (!q.IncludeCves) r = [];
+        if (!q.IncludeHidden) r = r.Where(c => !c.IsHidden);
         r = q.Severities is { } sev ? r.Where(c => sev.Contains(c.Severity)) : r.Where(c => c.Severity >= q.MinSeverity);
         if (q.ExploitedOnly) r = r.Where(c => c.InKev);
         if (!string.IsNullOrWhiteSpace(q.Vendor)) r = r.Where(c => c.Vendors.Contains(q.Vendor, StringComparison.OrdinalIgnoreCase) || c.Products.Contains(q.Vendor, StringComparison.OrdinalIgnoreCase));
@@ -44,7 +86,7 @@ public sealed class FakeCveRepository : ICveRepository
         return Task.FromResult<IReadOnlyList<CveRecord>>(r.Skip(q.Offset).Take(q.Limit).ToList());
     }
     public Task<IReadOnlyList<CveRecord>> GetKevAsync(int limit = 500, CancellationToken ct = default) =>
-        Task.FromResult<IReadOnlyList<CveRecord>>(_cves.Where(c => c.InKev).OrderByDescending(c => c.KevDateAdded).Take(limit).ToList());
+        Task.FromResult<IReadOnlyList<CveRecord>>(_cves.Where(c => c.InKev && !c.IsHidden).OrderByDescending(c => c.KevDateAdded).Take(limit).ToList());
     public Task<IReadOnlyList<CveRecord>> GetNeedingSummaryAsync(int limit, CancellationToken ct = default) =>
         Task.FromResult<IReadOnlyList<CveRecord>>(_cves.Where(c => c.Summary is null).Take(limit).ToList());
     public Task<IReadOnlyList<string>> GetRecentIdsAsync(TimeSpan window, CancellationToken ct = default) =>
@@ -70,7 +112,7 @@ public sealed class FakeCveRepository : ICveRepository
         return Task.CompletedTask;
     }
     public Task<int> CountUnreadCriticalAsync(CancellationToken ct = default) =>
-        Task.FromResult(_cves.Count(c => !c.IsRead && c.Severity == Severity.Critical));
+        Task.FromResult(_cves.Count(c => !c.IsRead && !c.IsHidden && c.Severity == Severity.Critical));
     public Task<IReadOnlyList<VendorCount>> GetTopVendorsAsync(int limit, CancellationToken ct = default) =>
         Task.FromResult<IReadOnlyList<VendorCount>>(SampleData.TopVendors.OrderByDescending(v => v.Count).Take(limit).ToList());
     public Task SetRecommendedActionAsync(string cveId, string action, string source, CancellationToken ct = default)
@@ -96,6 +138,7 @@ public sealed class FakeNewsRepository : INewsRepository
     public Task<IReadOnlyList<NewsItem>> QueryAsync(FeedQuery q, CancellationToken ct = default)
     {
         IEnumerable<NewsItem> r = _news;
+        if (!q.IncludeHidden) r = r.Where(n => !n.IsHidden);
         if (!q.IncludeNews || q.ExploitedOnly || q.MinSeverity > Severity.None) r = [];
         if (!string.IsNullOrWhiteSpace(q.Vendor)) r = r.Where(n => n.Title.Contains(q.Vendor, StringComparison.OrdinalIgnoreCase));
         if (!string.IsNullOrWhiteSpace(q.Search)) r = r.Where(n => n.Title.Contains(q.Search, StringComparison.OrdinalIgnoreCase) || (n.Summary?.Contains(q.Search, StringComparison.OrdinalIgnoreCase) ?? false));
@@ -112,6 +155,19 @@ public sealed class FakeNewsRepository : INewsRepository
         var n = _news.FirstOrDefault(x => x.Id == id);
         if (n is not null) n.IsRead = read;
         return Task.CompletedTask;
+    }
+    public Task SetHiddenAsync(long id, bool hidden, CancellationToken ct = default)
+    {
+        var n = _news.FirstOrDefault(x => x.Id == id);
+        if (n is not null) n.IsHidden = hidden;
+        return Task.CompletedTask;
+    }
+    public async Task<int> MarkAllReadAsync(FeedQuery query, CancellationToken ct = default)
+    {
+        var rows = await QueryAsync(query with { Limit = int.MaxValue, Offset = 0 }, ct);
+        var count = 0;
+        foreach (var n in rows) if (!n.IsRead) { n.IsRead = true; count++; }
+        return count;
     }
 }
 
@@ -220,11 +276,37 @@ public sealed class FakeModelStore : IModelStore
     {
         _catalog = catalog;
         _installed = (installed ?? [catalog.All[0].Id]).ToHashSet();
-        ActiveModel = catalog.All.FirstOrDefault(m => m.Id == (active ?? catalog.All[0].Id));
+        ActiveModel = catalog.All.FirstOrDefault(m => m.Id == (active ?? catalog.All[0].Id) && _installed.Contains(m.Id));
         _holdAtFraction = holdAtFraction;
     }
-    public string ModelsDirectory => Path.GetTempPath();
+    public string ModelsDirectory { get; private set; } = Path.Combine(Path.GetTempPath(), "ThreatPulse", "models");
+    /// <summary>Screenshots: a model move stalls at this fraction.</summary>
+    public double? MoveHoldFraction { get; set; }
     public ModelInfo? ActiveModel { get; private set; }
+    public async Task ChangeDirectoryAsync(string newDirectory, bool moveExisting, IProgress<DownloadProgress>? progress, CancellationToken ct = default)
+    {
+        if (moveExisting)
+        {
+            var total = _installed.Sum(id => _catalog.All.First(m => m.Id == id).SizeBytes);
+            for (var i = 1; i <= 25; i++)
+            {
+                var f = i / 25.0;
+                if (MoveHoldFraction is { } h && f > h)
+                {
+                    progress?.Report(new DownloadProgress((long)(h * total), total, 90_000_000));
+                    await Task.Delay(Timeout.Infinite, ct);
+                }
+                progress?.Report(new DownloadProgress((long)(f * total), total, 90_000_000));
+                await Task.Delay(20, ct);
+            }
+        }
+        else
+        {
+            _installed.Clear();
+            ActiveModel = null;
+        }
+        ModelsDirectory = newDirectory;
+    }
     public bool IsInstalled(ModelInfo model) => _installed.Contains(model.Id);
     public string PathFor(ModelInfo model) => Path.Combine(ModelsDirectory, model.FileName);
     public void Delete(ModelInfo model) { _installed.Remove(model.Id); if (ActiveModel?.Id == model.Id) ActiveModel = null; }

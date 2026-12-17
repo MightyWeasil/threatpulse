@@ -7,11 +7,13 @@ namespace ThreatPulse.Core.Data;
 public sealed class NewsRepository : INewsRepository
 {
     private readonly IDatabase _db;
+    private readonly TimeProvider _time;
 
-    public NewsRepository(IDatabase db)
+    public NewsRepository(IDatabase db, TimeProvider? time = null)
     {
         DbConvert.RegisterHandlers();
         _db = db;
+        _time = time ?? TimeProvider.System;
     }
 
     private sealed class Row
@@ -26,6 +28,7 @@ public sealed class NewsRepository : INewsRepository
         public string Tags { get; set; } = "";
         public string? SummaryModel { get; set; }
         public bool IsRead { get; set; }
+        public bool IsHidden { get; set; }
     }
 
     private static NewsItem Map(Row r, ILookup<long, string>? links) => new()
@@ -40,6 +43,7 @@ public sealed class NewsRepository : INewsRepository
         Tags = r.Tags,
         SummaryModel = r.SummaryModel,
         IsRead = r.IsRead,
+        IsHidden = r.IsHidden,
         LinkedCves = links is null ? [] : links[r.Id].OrderBy(x => x).ToList(),
     };
 
@@ -98,12 +102,12 @@ public sealed class NewsRepository : INewsRepository
         return row is null ? null : (await HydrateAsync(c, [row]))[0];
     }
 
-    public async Task<IReadOnlyList<NewsItem>> QueryAsync(FeedQuery q, CancellationToken ct = default)
+    private static bool NotApplicable(FeedQuery q) =>
+        !q.IncludeNews || q.ExploitedOnly || q.MinSeverity > Severity.None;
+
+    private static List<string> BuildWhere(FeedQuery q, DynamicParameters p)
     {
-        // Severity / KEV filters only make sense for CVEs.
-        if (!q.IncludeNews || q.ExploitedOnly || q.MinSeverity > Severity.None) return [];
         var where = new List<string>();
-        var p = new DynamicParameters();
         if (!string.IsNullOrWhiteSpace(q.Vendor))
         {
             where.Add("(instr(lower(Title), lower(@vendor)) > 0 OR instr(lower(Snippet), lower(@vendor)) > 0)");
@@ -116,6 +120,16 @@ public sealed class NewsRepository : INewsRepository
             where.Add("Id IN (SELECT rowid FROM news_fts WHERE news_fts MATCH @fts)");
             p.Add("fts", fts);
         }
+        if (!q.IncludeHidden) where.Add("IsHidden = 0");
+        return where;
+    }
+
+    public async Task<IReadOnlyList<NewsItem>> QueryAsync(FeedQuery q, CancellationToken ct = default)
+    {
+        // Severity / KEV filters only make sense for CVEs.
+        if (NotApplicable(q)) return [];
+        var p = new DynamicParameters();
+        var where = BuildWhere(q, p);
         p.Add("limit", q.Limit);
         p.Add("offset", q.Offset);
         var sql = "SELECT * FROM news" + (where.Count > 0 ? " WHERE " + string.Join(" AND ", where) : "")
@@ -145,9 +159,19 @@ public sealed class NewsRepository : INewsRepository
         await using var c = _db.Open();
         await using var tx = (SqliteTransaction)await c.BeginTransactionAsync(ct);
         await c.ExecuteAsync("UPDATE news SET Summary=@summary, Tags=@tags, SummaryModel=@model WHERE Id=@id", new { id, summary, tags, model }, tx);
+        var previous = (await c.QueryAsync<string>("SELECT CveId FROM news_cve_links WHERE NewsId=@id", new { id }, tx)).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var title = await c.ExecuteScalarAsync<string?>("SELECT Title FROM news WHERE Id=@id", new { id }, tx);
         await c.ExecuteAsync("DELETE FROM news_cve_links WHERE NewsId=@id", new { id }, tx);
         foreach (var cve in linkedCves.Select(x => x.Trim().ToUpperInvariant()).Where(x => x.Length > 0).Distinct())
+        {
             await c.ExecuteAsync("INSERT OR IGNORE INTO news_cve_links(NewsId, CveId) SELECT @id, @cve WHERE EXISTS (SELECT 1 FROM news WHERE Id=@id)", new { id, cve }, tx);
+            if (title is null || previous.Contains(cve)) continue;
+            // A story newly linked to a CVE we already track is a recorded change ("Related news").
+            await c.ExecuteAsync("""
+                INSERT INTO cve_changes (CveId, Kind, Field, OldValue, NewValue, Source, ChangedAt, Seen)
+                SELECT CveId, 'RelatedNews', 'Related news', NULL, @title, 'news', @at, 0 FROM cves WHERE CveId = @cve
+                """, new { cve, title, at = DbConvert.ToDb(_time.GetUtcNow()) }, tx);
+        }
         await ReindexAsync(c, tx, id);
         await tx.CommitAsync(ct);
     }
@@ -156,5 +180,21 @@ public sealed class NewsRepository : INewsRepository
     {
         await using var c = _db.Open();
         await c.ExecuteAsync("UPDATE news SET IsRead=@read WHERE Id=@id", new { id, read });
+    }
+
+    public async Task SetHiddenAsync(long id, bool hidden, CancellationToken ct = default)
+    {
+        await using var c = _db.Open();
+        await c.ExecuteAsync("UPDATE news SET IsHidden=@hidden WHERE Id=@id", new { id, hidden });
+    }
+
+    public async Task<int> MarkAllReadAsync(FeedQuery q, CancellationToken ct = default)
+    {
+        if (NotApplicable(q)) return 0;
+        var p = new DynamicParameters();
+        var where = BuildWhere(q, p);
+        await using var c = _db.Open();
+        return await c.ExecuteAsync("UPDATE news SET IsRead = 1 WHERE IsRead = 0 AND Id IN (SELECT Id FROM news"
+            + (where.Count > 0 ? " WHERE " + string.Join(" AND ", where) : "") + ")", p);
     }
 }

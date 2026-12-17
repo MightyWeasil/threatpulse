@@ -56,7 +56,11 @@ public partial class App : Application
                 {
                     first.Close();
                     StartMain(sp, shell, background: false);
-                    if (vm.OpenSettingsAfter) controller.OpenSettings();
+                    if (vm.OpenSettingsSection is { } section)
+                    {
+                        sp.GetRequiredService<SettingsViewModel>().SelectSection(section);
+                        controller.OpenSettings();
+                    }
                 };
                 first.Closed += (_, _) =>
                 {
@@ -89,6 +93,8 @@ public partial class App : Application
         open.Click += (_, _) => shell.ShowMainWindow();
         var refresh = new NativeMenuItem("Refresh now");
         refresh.Click += (_, _) => controller.Refresh();
+        var report = new NativeMenuItem("Report a bug...");
+        report.Click += (_, _) => controller.ReportBug();
         _pauseItem = new NativeMenuItem("Pause alerts for 1 hour");
         _pauseItem.Click += (_, _) => controller.PauseAlerts(controller.AlertsPaused ? null : TimeSpan.FromHours(1));
         var quit = new NativeMenuItem("Quit");
@@ -98,7 +104,7 @@ public partial class App : Application
             _tray!.IsVisible = false;
             desktop.Shutdown();
         };
-        menu.Items.Add(open); menu.Items.Add(refresh); menu.Items.Add(_pauseItem);
+        menu.Items.Add(open); menu.Items.Add(refresh); menu.Items.Add(_pauseItem); menu.Items.Add(report);
         menu.Items.Add(new NativeMenuItemSeparator()); menu.Items.Add(quit);
 
         _tray = new TrayIcon

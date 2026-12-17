@@ -1,6 +1,9 @@
 # ThreatPulse backlog
 
-## Next update (v0.3.1), requested 12 Dec 2026 after testing v0.3.0
+## Next update
+(Nothing open. Add new requests here.)
+
+## v0.4.0 items (all done 17 Dec 2026), requested 12-14 Dec 2026 after testing v0.3.0
 1. **Rename the "AI model" settings menu to "Local AI Model"** (left sub-nav entry and the section heading).
    - Code: `ViewModels/SettingsViewModel.Navigation.cs` (section names), `Views/Settings/AiModelSection.axaml` (heading).
 2. **"Which AI handles each task" at the bottom of both AI menus.** Show the routing block (CVE summaries, News summaries, Daily briefing, Ask AI → Local / Claude Code / Claude API / OpenAI / ...) at the bottom of **Local AI Model** and of **Cloud AI**, both editing the same settings.
@@ -71,6 +74,7 @@
 
 ## Done
 - v0.2.0 (12 Dec 2026): items 0-8 below (gaming pause/FPS fix, tooltips, watchlist chips, resizable Exploited columns, GitHub auto-updates, cloud providers, "Use my own" local model, severity checkboxes, Recommended action).
+- v0.4.0 (17 Dec 2026): items 1-10 of the v0.4.0 list above (Local AI Model rename, routing panel in both AI menus, Report a bug, KEV page order, Mark as read / Hide / Show hidden, 2-minute idle default migration, first-run model and folder choice, model folder in Settings, formatted HTML emails, change tracking with "What's new"). Also: postponed briefing while gaming logged as info.
 - v0.3.0 (12 Dec 2026): custom news feeds, alert bell + feed marker + sound, SMTP email alerts, Ollama empty-output fix, Live feed sort, Settings split into sections, Claude Code tile with installer and usage disclaimer.
 
 ---

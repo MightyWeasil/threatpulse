@@ -22,6 +22,12 @@ public sealed partial class AlertEntry : ObservableObject
     public string? CveId => Alert.CveId;
     public AlertKind Kind => Alert.Kind;
     public bool HasBody => !string.IsNullOrWhiteSpace(Alert.Body);
+    public string AlertId => Alert.Id;
+    /// <summary>First recorded change, as one line ("Severity raised: 7.5 → 9.8"); empty for alerts without changes.</summary>
+    public string ChangeLine => Alert.Changes.Count > 0 ? ChangeFormat.Line(Alert.Changes[0]) : "";
+    public bool HasChangeLine => ChangeLine.Length > 0;
+    public string MoreChangesText => Alert.Changes.Count > 1 ? $"and {Alert.Changes.Count - 1} more change{(Alert.Changes.Count == 2 ? "" : "s")}" : "";
+    public bool HasMoreChanges => MoreChangesText.Length > 0;
     public string RelativeTime => Format.Relative(When);
     [ObservableProperty, NotifyPropertyChangedFor(nameof(IsUnread))] private bool _isRead;
     public bool IsUnread => !IsRead;
@@ -71,6 +77,10 @@ public sealed partial class AlertInbox : ObservableObject
         return e;
     }
 
+    /// <summary>The inbox entry for an alert id (null if it has scrolled out of the last <see cref="Max"/>).</summary>
+    public AlertEntry? Find(string? alertId) =>
+        alertId is null ? null : Items.FirstOrDefault(i => i.Alert.Id == alertId);
+
     public bool HasUnreadFor(string cveId) =>
         Items.Any(i => i.IsUnread && i.CveId is not null && i.CveId.Equals(cveId, StringComparison.OrdinalIgnoreCase));
 
@@ -98,7 +108,7 @@ public sealed partial class AlertInbox : ObservableObject
         Changed?.Invoke();
     }
 
-    private sealed record Stored(DateTimeOffset When, AlertKind Kind, string Title, string Body, string? CveId, long? NewsId, bool IsRead);
+    private sealed record Stored(DateTimeOffset When, AlertKind Kind, string Title, string Body, string? CveId, long? NewsId, bool IsRead, string? Id = null, List<CveChange>? Changes = null);
 
     private void Load()
     {
@@ -107,7 +117,11 @@ public sealed partial class AlertInbox : ObservableObject
         {
             var list = JsonSerializer.Deserialize<List<Stored>>(File.ReadAllText(_path), Json) ?? [];
             foreach (var s in list.Take(Max))
-                Items.Add(new AlertEntry(new Alert(s.Kind, s.Title, s.Body, s.CveId, s.NewsId), s.When, s.IsRead));
+                {
+                var a = new Alert(s.Kind, s.Title, s.Body, s.CveId, s.NewsId) { Changes = s.Changes ?? [] };
+                if (!string.IsNullOrEmpty(s.Id)) a = a with { Id = s.Id };
+                Items.Add(new AlertEntry(a, s.When, s.IsRead));
+            }
         }
         catch (Exception ex) when (ex is JsonException or IOException) { /* corrupt or locked: start empty */ }
     }
@@ -117,7 +131,7 @@ public sealed partial class AlertInbox : ObservableObject
         if (_path is null) return;
         try
         {
-            var data = Items.Take(Max).Select(i => new Stored(i.When, i.Kind, i.Title, i.Body, i.CveId, i.Alert.NewsId, i.IsRead)).ToList();
+            var data = Items.Take(Max).Select(i => new Stored(i.When, i.Kind, i.Title, i.Body, i.CveId, i.Alert.NewsId, i.IsRead, i.Alert.Id, i.Alert.Changes.ToList())).ToList();
             var tmp = _path + ".tmp";
             File.WriteAllText(tmp, JsonSerializer.Serialize(data, Json));
             File.Move(tmp, _path, overwrite: true);

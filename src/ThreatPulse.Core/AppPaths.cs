@@ -15,6 +15,9 @@ public sealed class AppPaths
     public string Root { get; }
     public string DatabasePath => System.IO.Path.Combine(Root, "threatpulse.db");
     public string ModelsDirectory => System.IO.Path.Combine(Root, "models");
+    /// <summary>The folder models are stored in: <see cref="AppSettings.ModelsDirectory"/> when set, else the default.</summary>
+    public string ModelsDirectoryFor(AppSettings settings) =>
+        string.IsNullOrWhiteSpace(settings.ModelsDirectory) ? ModelsDirectory : settings.ModelsDirectory;
     public string LogsDirectory => System.IO.Path.Combine(Root, "logs");
     public string SettingsPath => System.IO.Path.Combine(Root, "settings.json");
 

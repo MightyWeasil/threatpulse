@@ -1,5 +1,6 @@
 using System.ComponentModel;
 using Avalonia.Controls;
+using Avalonia.Input;
 using ThreatPulse.App.ViewModels;
 
 namespace ThreatPulse.App.Views;
@@ -16,6 +17,8 @@ public partial class LiveFeedView : UserControl
         CveList.AddHandler(ScrollViewer.ScrollChangedEvent, (_, e) => OnScroll(e, _vm?.CvePane));
         NewsList.AddHandler(ScrollViewer.ScrollChangedEvent, (_, e) => OnScroll(e, _vm?.NewsPane));
         PaneSplitter.DragCompleted += (_, _) => RememberRatio();
+        // Menu key / Shift+F10 opens the card's context menu (keyboard users have no right mouse button).
+        AddHandler(KeyDownEvent, (_, e) => ContextMenuKeys.Handle(e), Avalonia.Interactivity.RoutingStrategies.Tunnel);
     }
 
     protected override void OnDataContextChanged(EventArgs e)

@@ -1,5 +1,3 @@
-using System.Net;
-using System.Text;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using ThreatPulse.Core.Models;
@@ -32,37 +30,14 @@ public static class EmailMessageBuilder
     /// <param name="action">Optional lookup of the recommended action text for a CVE id.</param>
     public static EmailMessage Build(AppSettings s, IReadOnlyList<Alert> alerts, Func<string, string?>? action = null)
     {
-        var text = new StringBuilder();
-        var html = new StringBuilder("<html><body style=\"font-family:Segoe UI,Arial,sans-serif;color:#1b1f24\">");
-        foreach (var a in alerts)
-        {
-            var act = a.CveId is null ? null : action?.Invoke(a.CveId);
-            text.AppendLine(a.Title).AppendLine(a.Body);
-            html.Append("<h3 style=\"margin:16px 0 4px\">").Append(WebUtility.HtmlEncode(a.Title)).Append("</h3><p style=\"margin:0 0 6px\">")
-                .Append(WebUtility.HtmlEncode(a.Body)).Append("</p>");
-            if (a.CveId is not null)
-            {
-                text.AppendLine(CveUrl(a.CveId));
-                html.Append("<p style=\"margin:0 0 6px\"><a href=\"").Append(CveUrl(a.CveId)).Append("\">").Append(WebUtility.HtmlEncode(a.CveId)).Append(" on NVD</a></p>");
-            }
-            if (!string.IsNullOrWhiteSpace(act))
-            {
-                text.AppendLine("Recommended action: " + act);
-                html.Append("<p style=\"margin:0 0 6px\"><b>Recommended action:</b> ").Append(WebUtility.HtmlEncode(act)).Append("</p>");
-            }
-            text.AppendLine();
-        }
-        text.AppendLine("-- ").AppendLine("Sent by ThreatPulse");
-        html.Append("<hr style=\"border:none;border-top:1px solid #ddd;margin-top:20px\"><p style=\"color:#6b7280;font-size:12px\">Sent by ThreatPulse</p></body></html>");
-        return new EmailMessage(s.Email.From, Recipients(s.Email.To), Subject(alerts), text.ToString(), html.ToString());
+        var mail = BriefingEmailRenderer.RenderAlerts(alerts, action);
+        return new EmailMessage(s.Email.From, Recipients(s.Email.To), Subject(alerts), mail.Text, mail.Html);
     }
 
     public static EmailMessage BuildBriefing(AppSettings s, DateOnly date, string markdown)
     {
-        var text = markdown.TrimEnd() + "\n\n-- \nSent by ThreatPulse\n";
-        var html = "<html><body style=\"font-family:Segoe UI,Arial,sans-serif;color:#1b1f24\"><div style=\"white-space:pre-wrap\">"
-                   + WebUtility.HtmlEncode(markdown.TrimEnd()) + "</div><hr style=\"border:none;border-top:1px solid #ddd;margin-top:20px\"><p style=\"color:#6b7280;font-size:12px\">Sent by ThreatPulse</p></body></html>";
-        return new EmailMessage(s.Email.From, Recipients(s.Email.To), $"[ThreatPulse] Daily briefing {date:yyyy-MM-dd}", text, html);
+        var mail = BriefingEmailRenderer.RenderBriefing(date, markdown);
+        return new EmailMessage(s.Email.From, Recipients(s.Email.To), $"[ThreatPulse] Daily briefing {date:yyyy-MM-dd}", mail.Text, mail.Html);
     }
 
     public static IReadOnlyList<string> Recipients(string to) =>

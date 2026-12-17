@@ -1,0 +1,49 @@
+name: Bug report
+description: Something in ThreatPulse is not working. The in-app "Report a bug" page fills this form in for you.
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting a problem. You can also open this form from ThreatPulse: **Settings > Report a bug > Open on GitHub**
+        (it pre-fills the fields below and copies the log excerpt to your clipboard).
+        Please do not paste API keys or passwords. The in-app report removes them, but check before you submit.
+  - type: input
+    id: version
+    attributes:
+      label: ThreatPulse version
+      description: Shown in Settings > About.
+      placeholder: "0.4.0"
+    validations:
+      required: true
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: What did you see?
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What did you expect?
+      description: What should have happened instead?
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: Optional. A short list helps a lot.
+      placeholder: |
+        1. Open ...
+        2. Click ...
+  - type: textarea
+    id: diagnostics
+    attributes:
+      label: Diagnostic info
+      description: |
+        App version, Windows version, memory and graphics card, AI settings and failed feeds.
+        If you used the in-app button, paste the copied log below this text.
+      render: text

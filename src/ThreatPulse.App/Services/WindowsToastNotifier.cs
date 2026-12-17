@@ -16,7 +16,7 @@ public sealed class WindowsToastNotifier : INotifier
         ToastNotificationManagerCompat.OnActivated += e =>
         {
             var args = ToastArguments.Parse(e.Argument);
-            if (args.TryGetValue("cve", out var id) && !string.IsNullOrWhiteSpace(id)) controller.OpenCve(id);
+            if (args.TryGetValue("cve", out var id) && !string.IsNullOrWhiteSpace(id)) controller.OpenCve(id, args.TryGetValue("alert", out var aid) && !string.IsNullOrWhiteSpace(aid) ? aid : null);
             else controller.ShowWindow();
         };
     }
@@ -28,6 +28,7 @@ public sealed class WindowsToastNotifier : INotifier
             .AddArgument("kind", alert.Kind.ToString());
         if (!string.IsNullOrWhiteSpace(alert.Body)) b.AddText(alert.Body);
         if (alert.CveId is not null) b.AddArgument("cve", alert.CveId);
+        b.AddArgument("alert", alert.Id);
         b.Show(t => { t.Tag = alert.CveId is { Length: > 0 } c ? c : Guid.NewGuid().ToString("N")[..12]; });
     }
 }

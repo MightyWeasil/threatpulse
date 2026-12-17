@@ -1,0 +1,73 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:ThreatPulse.App.ViewModels"
+             x:Class="ThreatPulse.App.Views.Settings.ReportBugSection"
+             x:DataType="vm:SettingsViewModel">
+  <UserControl.Styles>
+    <Style Selector="TextBlock.label"><Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}" /><Setter Property="VerticalAlignment" Value="Center" /></Style>
+    <Style Selector="TextBlock.status"><Setter Property="Foreground" Value="{DynamicResource TextBrush}" /></Style>
+    <Style Selector="TextBlock.status.err"><Setter Property="Foreground" Value="{DynamicResource AlertMarkBrush}" /></Style>
+    <Style Selector="TextBox.multi"><Setter Property="AcceptsReturn" Value="True" /><Setter Property="TextWrapping" Value="Wrap" /><Setter Property="MinHeight" Value="72" /><Setter Property="VerticalContentAlignment" Value="Top" /></Style>
+  </UserControl.Styles>
+  <ScrollViewer HorizontalScrollBarVisibility="Disabled">
+    <StackPanel Margin="24,20,24,32" MaxWidth="900" HorizontalAlignment="Stretch" Spacing="16">
+      <Border Classes="card">
+        <StackPanel Spacing="14">
+          <StackPanel Spacing="2">
+            <TextBlock Text="Report a bug" Classes="h2" ToolTip.Tip="{DynamicResource Glossary.ReportBug}" />
+            <TextBlock Text="Something not working? Describe it here. You see exactly what will be sent below before anything leaves this PC." Classes="muted" TextWrapping="Wrap" />
+          </StackPanel>
+
+          <StackPanel Spacing="4">
+            <TextBlock Text="Short title" Classes="label" />
+            <TextBox Text="{Binding BugTitle}" Watermark="For example: Summaries stop after the PC wakes from sleep" AutomationProperties.Name="Short title" />
+          </StackPanel>
+          <StackPanel Spacing="4">
+            <TextBlock Text="What happened?" Classes="label" />
+            <TextBox Classes="multi" Text="{Binding BugWhat}" Watermark="What did you see?" AutomationProperties.Name="What happened" />
+          </StackPanel>
+          <StackPanel Spacing="4">
+            <TextBlock Text="What did you expect?" Classes="label" />
+            <TextBox Classes="multi" Text="{Binding BugExpected}" Watermark="What should have happened instead?" AutomationProperties.Name="What did you expect" />
+          </StackPanel>
+          <StackPanel Spacing="4">
+            <TextBlock Text="Steps to reproduce (optional)" Classes="label" />
+            <TextBox Classes="multi" Text="{Binding BugSteps}" Watermark="1. Open ...  2. Click ..." AutomationProperties.Name="Steps to reproduce" />
+          </StackPanel>
+
+          <StackPanel Spacing="2" ToolTip.Tip="{DynamicResource Glossary.IncludeDiagnostics}">
+            <CheckBox IsChecked="{Binding IncludeDiagnostics}" Content="Include diagnostic info" AutomationProperties.Name="Include diagnostic info" />
+            <TextBlock Text="App version, Windows version, memory and graphics card, AI settings, failed feeds and the end of the log files. API keys, passwords, e-mail addresses and your Windows user name are removed first."
+                       Classes="muted caption" TextWrapping="Wrap" Margin="28,0,0,0" />
+          </StackPanel>
+
+          <StackPanel Spacing="4">
+            <Grid ColumnDefinitions="*,Auto">
+              <TextBlock Text="What will be sent (read-only)" Classes="label" ToolTip.Tip="{DynamicResource Glossary.ReportPreview}" />
+              <Button Grid.Column="1" Classes="btn link" Command="{Binding RefreshDiagnosticsCommand}" Content="Refresh" AutomationProperties.Name="Refresh diagnostics" />
+            </Grid>
+            <TextBox Text="{Binding ReportPreview}" IsReadOnly="True" AcceptsReturn="True" TextWrapping="NoWrap" FontFamily="{StaticResource MonoFont}" FontSize="12" Height="260"
+                     ScrollViewer.HorizontalScrollBarVisibility="Auto" ScrollViewer.VerticalScrollBarVisibility="Auto" AutomationProperties.Name="Report preview" />
+          </StackPanel>
+
+          <WrapPanel Orientation="Horizontal">
+            <Button Classes="btn primary" Command="{Binding OpenOnGitHubCommand}" Margin="0,0,8,8" AutomationProperties.Name="Open on GitHub" ToolTip.Tip="{DynamicResource Glossary.OpenOnGitHub}">
+              <StackPanel Orientation="Horizontal" Spacing="6"><TextBlock Text="Open on GitHub" /><PathIcon Data="{StaticResource IconExternal}" Width="12" Height="12" /></StackPanel>
+            </Button>
+            <Button Classes="btn" Command="{Binding EmailReportCommand}" IsVisible="{Binding CanEmailReport}" IsEnabled="{Binding !IsSendingReport}" Margin="0,0,8,8" AutomationProperties.Name="Email the report" ToolTip.Tip="{Binding EmailReportTip}">
+              <TextBlock Text="Email the report" />
+            </Button>
+            <Button Classes="btn" Command="{Binding SaveReportCommand}" Margin="0,0,8,8" AutomationProperties.Name="Save report as file" ToolTip.Tip="{DynamicResource Glossary.SaveReport}">
+              <TextBlock Text="Save report as file" />
+            </Button>
+            <Button Classes="btn" Command="{Binding CopyReportCommand}" Margin="0,0,8,8" AutomationProperties.Name="Copy to clipboard">
+              <StackPanel Orientation="Horizontal" Spacing="6"><PathIcon Data="{StaticResource IconCopy}" Width="12" Height="12" /><TextBlock Text="Copy to clipboard" /></StackPanel>
+            </Button>
+          </WrapPanel>
+          <TextBlock Text="{Binding BugStatus}" IsVisible="{Binding HasBugStatus}" Classes="caption status" TextWrapping="Wrap"
+                     Classes.err="{Binding BugStatusIsError}" AutomationProperties.Name="Report status" />
+        </StackPanel>
+      </Border>
+    </StackPanel>
+  </ScrollViewer>
+</UserControl>

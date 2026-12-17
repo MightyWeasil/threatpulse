@@ -6,7 +6,7 @@ using Avalonia.Platform.Storage;
 namespace ThreatPulse.App.Services;
 
 /// <summary>IShell on top of Avalonia: browser launch, clipboard and main window visibility.</summary>
-public sealed class AvaloniaShell : IShell, IFilePicker
+public sealed class AvaloniaShell : IShell, IFilePicker, IFolderShell
 {
     public Window? MainWindow { get; set; }
 
@@ -47,5 +47,22 @@ public sealed class AvaloniaShell : IShell, IFilePicker
             FileTypeFilter = [new FilePickerFileType(filterName) { Patterns = patterns }, FilePickerFileTypes.All],
         });
         return files.Count > 0 ? files[0].TryGetLocalPath() : null;
+    }
+
+    public async Task<string?> PickFolderAsync(string title, string? startFolder = null)
+    {
+        var top = Win is { } w ? TopLevel.GetTopLevel(w) : null;
+        if (top?.StorageProvider is not { CanPickFolder: true } sp) return null;
+        IStorageFolder? start = null;
+        if (!string.IsNullOrEmpty(startFolder) && Directory.Exists(startFolder)) start = await sp.TryGetFolderFromPathAsync(startFolder);
+        var folders = await sp.OpenFolderPickerAsync(new FolderPickerOpenOptions { Title = title, AllowMultiple = false, SuggestedStartLocation = start });
+        return folders.Count > 0 ? folders[0].TryGetLocalPath() : null;
+    }
+
+    public async Task OpenFolderAsync(string path)
+    {
+        if (!Directory.Exists(path)) return;
+        var top = Win is { } w ? TopLevel.GetTopLevel(w) : null;
+        if (top?.Launcher is { } launcher) await launcher.LaunchDirectoryInfoAsync(new DirectoryInfo(path));
     }
 }

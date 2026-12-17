@@ -39,6 +39,21 @@ public interface ICveRepository
     Task<IReadOnlyDictionary<string, CveChange>> GetUnseenChangesAsync(IEnumerable<string> cveIds, CancellationToken ct = default)
         => Task.FromResult<IReadOnlyDictionary<string, CveChange>>(new Dictionary<string, CveChange>());
     Task MarkChangesSeenAsync(string cveId, CancellationToken ct = default) => Task.CompletedTask;
+    /// <summary>
+    /// Like UpsertAsync, but compares each stored CVE with its merged result and records the changes (ChangeDetector) in the same
+    /// transaction. Returns the stored changes (Ids set). New CVEs produce none. A CVE whose description changed loses its summary
+    /// (SummaryModel = "updated") so the SummaryWorker redoes it. CVEs in <paramref name="newThisCycle"/> (first seen in the running sync)
+    /// are enrichment of a brand-new CVE, not changes: nothing is recorded for them.
+    /// </summary>
+    Task<IReadOnlyList<CveChange>> UpsertTrackedAsync(IEnumerable<CveRecord> cves, string source, IReadOnlySet<string>? newThisCycle = null, CancellationToken ct = default)
+        => UpsertAsync(cves, ct).ContinueWith(_ => (IReadOnlyList<CveChange>)[], ct);
+    /// <summary>Highest stored change Id (0 if none); pair with GetChangesAfterAsync to collect what one sync cycle recorded.</summary>
+    Task<long> GetLastChangeIdAsync(CancellationToken ct = default) => Task.FromResult(0L);
+    Task<IReadOnlyList<CveChange>> GetChangesAfterAsync(long changeId, CancellationToken ct = default) => Task.FromResult<IReadOnlyList<CveChange>>([]);
+    /// <summary>Links stored changes to the alert they triggered (cve_changes.AlertId).</summary>
+    Task SetChangeAlertIdAsync(IEnumerable<long> changeIds, string alertId, CancellationToken ct = default) => Task.CompletedTask;
+    /// <summary>KEV list; hidden CVEs only when includeHidden.</summary>
+    Task<IReadOnlyList<CveRecord>> GetKevAsync(int limit, bool includeHidden, CancellationToken ct = default) => GetKevAsync(limit, ct);
 }
 
 public sealed record VendorCount(string Vendor, int Count);

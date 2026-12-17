@@ -17,6 +17,8 @@ public sealed class SyncResult
     /// <summary>New or materially changed CVEs (re-read from the DB, so merged with KEV/EPSS) for AlertEngine.</summary>
     public List<CveRecord> ChangedCves { get; } = [];
     public List<NewsItem> NewNews { get; } = [];
+    /// <summary>Changes recorded during this cycle (ChangeDetector), by CVE id, most important first. Input for AlertEngine.</summary>
+    public Dictionary<string, IReadOnlyList<CveChange>> Changes { get; } = new(StringComparer.OrdinalIgnoreCase);
     /// <summary>True when another cycle was already running and this call did nothing.</summary>
     public bool Skipped { get; set; }
     public bool HasErrors => Errors.Count > 0;

@@ -22,6 +22,7 @@
       <st:WatchlistSection IsVisible="{Binding IsWatchlistSelected}" />
       <st:NotificationsSection IsVisible="{Binding IsNotificationsSelected}" />
       <st:GeneralSection IsVisible="{Binding IsGeneralSelected}" />
+      <st:ReportBugSection IsVisible="{Binding IsReportBugSelected}" />
       <st:AboutSection IsVisible="{Binding IsAboutSelected}" />
     </Panel>
   </Grid>

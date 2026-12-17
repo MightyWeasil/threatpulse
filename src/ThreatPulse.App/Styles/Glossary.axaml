@@ -89,4 +89,29 @@
   <!-- Top bar -->
   <s:String x:Key="Glossary.AiStatus">State of the AI that writes summaries. It may pause while you game or run on battery.</s:String>
   <s:String x:Key="Glossary.SyncStatus">When ThreatPulse last fetched new CVEs and news.</s:String>
+
+  <!-- Changes, read state, hiding -->
+  <s:String x:Key="Glossary.NewTag">NEW: this part of the page changed since you last looked.</s:String>
+  <s:String x:Key="Glossary.WhatsNew">What changed on this CVE since you last looked, or what triggered the alert you clicked. Changed parts of the page are outlined.</s:String>
+  <s:String x:Key="Glossary.DismissChanges">Hide this banner and the highlights. The changes stay in the Change history at the bottom.</s:String>
+  <s:String x:Key="Glossary.ChangeHistory">Every change ThreatPulse has recorded for this CVE, newest first: what it was, what it is now and which feed told us.</s:String>
+  <s:String x:Key="Glossary.UpdatedTag">Updated: this CVE changed since you last opened it, for example it is now exploited or its severity went up. Open it to see what changed.</s:String>
+  <s:String x:Key="Glossary.HiddenTag">You hid this item and it only shows because "Show hidden" is ticked. Right-click it and choose Unhide to bring it back.</s:String>
+  <s:String x:Key="Glossary.ShowHidden">Also show the CVEs and news stories you hid with the right-click menu, so you can unhide them.</s:String>
+  <s:String x:Key="Glossary.MarkAllRead">Marks everything that matches the current filters as read. It stays in the list, greyed out.</s:String>
+
+  <!-- Round 4: Local AI Model, first run, bug report -->
+  <s:String x:Key="Glossary.ModelFolder">The folder where AI model files are stored. They are several gigabytes each, so pick a drive with room.</s:String>
+  <s:String x:Key="Glossary.ChangeModelFolder">Choose another folder. You can move your models there or start empty.</s:String>
+  <s:String x:Key="Glossary.MoveModels">Copies the model files to the new folder, checks each copy, then deletes the old ones. You can cancel while it runs.</s:String>
+  <s:String x:Key="Glossary.StartEmpty">Uses the new folder without moving anything. Models in the old folder stay there and you download again as needed.</s:String>
+  <s:String x:Key="Glossary.ResetLocalAi">Puts idle unload, graphics card use and pause while gaming back to their default values.</s:String>
+  <s:String x:Key="Glossary.FirstRunModel">The AI model writes the short summaries. It runs on this PC and nothing is downloaded until you confirm.</s:String>
+  <s:String x:Key="Glossary.FirstRunOwn">Use an AI you already run (Ollama, llama.cpp or LM Studio) instead of downloading a model. Settings opens next.</s:String>
+  <s:String x:Key="Glossary.FirstRunSkip">Finish setup without an AI model. You get no AI summaries until you pick one in Settings.</s:String>
+  <s:String x:Key="Glossary.ReportBug">Tell the developer about a problem. Nothing is sent until you press one of the buttons below.</s:String>
+  <s:String x:Key="Glossary.IncludeDiagnostics">Adds technical details that help find the cause. Secrets, e-mail addresses and your Windows user name are removed first.</s:String>
+  <s:String x:Key="Glossary.ReportPreview">Exactly the text that the save, copy and email buttons use. Open on GitHub sends the same, except the log lines go on your clipboard.</s:String>
+  <s:String x:Key="Glossary.OpenOnGitHub">Opens a pre-filled bug report on GitHub in your browser. You need a free GitHub account to submit it.</s:String>
+  <s:String x:Key="Glossary.SaveReport">Saves the report as a text file in your Documents folder so you can send it any way you like.</s:String>
 </ResourceDictionary>
