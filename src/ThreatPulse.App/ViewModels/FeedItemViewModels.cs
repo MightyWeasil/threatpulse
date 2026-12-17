@@ -9,8 +9,8 @@ public abstract partial class FeedItemViewModel : ObservableObject
 {
     protected FeedItemViewModel(DateTimeOffset when) => When = when;
     public DateTimeOffset When { get; }
-    public string RelativeTime => Format.Relative(When);
-    public string ExactTime => Format.Exact(When);
+    public virtual string RelativeTime => Format.Relative(When);
+    public virtual string ExactTime => Format.Exact(When);
     public abstract bool IsCve { get; }
     public IRelayCommand? OpenCommand { get; init; }
 
@@ -43,6 +43,19 @@ public sealed partial class CveItemViewModel : FeedItemViewModel
 
     public CveRecord Cve { get; }
     public override bool IsCve => true;
+
+    /// <summary>The day CISA added an older CVE to KEV, when that is later than its publication.</summary>
+    private DateTimeOffset? KevAddedLater =>
+        Cve.KevDateAdded is { } d && d > DateOnly.FromDateTime(Cve.Published.UtcDateTime)
+            ? new DateTimeOffset(d.ToDateTime(TimeOnly.MinValue), TimeSpan.Zero) : null;
+
+    public override string RelativeTime => KevAddedLater is { } k
+        ? $"Added to KEV {k.ToString("d MMM", System.Globalization.CultureInfo.CurrentCulture)}"
+        : base.RelativeTime;
+
+    public override string ExactTime => KevAddedLater is { } k
+        ? $"Added to CISA KEV {k:d MMM yyyy}. Published {Format.Exact(When)}."
+        : base.ExactTime;
     /// <summary>An alert for this CVE is unread: the card gets a coloured left marker until the CVE is opened.</summary>
     [ObservableProperty, NotifyPropertyChangedFor(nameof(ShowAlertMarker))] private bool _hasAlertMarker;
     /// <summary>Marked-as-read cards have no alert marker.</summary>

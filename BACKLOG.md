@@ -74,6 +74,7 @@
 
 ## Done
 - v0.2.0 (12 Dec 2026): items 0-8 below (gaming pause/FPS fix, tooltips, watchlist chips, resizable Exploited columns, GitHub auto-updates, cloud providers, "Use my own" local model, severity checkboxes, Recommended action).
+- v0.4.1 (17 Dec 2026): fix: older CVEs newly added to CISA KEV (e.g. CVE-2026-58072, Veeam) were in the briefing but not in the Live feed; the date window now counts KEV addition and important changes, search covers all dates, cards say "Added to KEV <date>", no false "new product" change for differently spelled product names.
 - v0.4.0 (17 Dec 2026): items 1-10 of the v0.4.0 list above (Local AI Model rename, routing panel in both AI menus, Report a bug, KEV page order, Mark as read / Hide / Show hidden, 2-minute idle default migration, first-run model and folder choice, model folder in Settings, formatted HTML emails, change tracking with "What's new"). Also: postponed briefing while gaming logged as info.
 - v0.3.0 (12 Dec 2026): custom news feeds, alert bell + feed marker + sound, SMTP email alerts, Ollama empty-output fix, Live feed sort, Settings split into sections, Claude Code tile with installer and usage disclaimer.
 

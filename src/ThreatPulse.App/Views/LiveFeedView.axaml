@@ -148,7 +148,7 @@
           </StackPanel>
         </ToggleButton>
         <TextBox Text="{Binding Vendor}" Watermark="Filter by vendor" AutomationProperties.Name="Filter by vendor" Width="170" Margin="0,0,12,8" VerticalAlignment="Center" ToolTip.Tip="{DynamicResource Glossary.FilterVendor}" />
-        <ListBox Classes="seg" ItemsSource="{Binding RangeOptions}" SelectedIndex="{Binding RangeIndex}" Margin="0,0,12,8" VerticalAlignment="Center" ToolTip.Tip="{DynamicResource Glossary.FilterRange}" />
+        <ListBox Classes="seg" ItemsSource="{Binding RangeOptions}" SelectedIndex="{Binding RangeIndex}" IsEnabled="{Binding IsDateWindowActive}" Margin="0,0,12,8" VerticalAlignment="Center" ToolTip.Tip="{DynamicResource Glossary.FilterRange}" />
         <StackPanel Orientation="Horizontal" Spacing="8" Margin="0,0,12,8" VerticalAlignment="Center" ToolTip.Tip="{DynamicResource Glossary.FilterSort}">
           <TextBlock Text="Sort:" Classes="muted" VerticalAlignment="Center" />
           <ComboBox Name="SortBox" ItemsSource="{Binding SortOptions}" SelectedIndex="{Binding SortIndex}" MinWidth="150" MinHeight="32" AutomationProperties.Name="Sort order" />

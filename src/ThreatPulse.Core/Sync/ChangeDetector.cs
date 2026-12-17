@@ -121,9 +121,15 @@ public static partial class ChangeDetector
     private static IEnumerable<string> Added(string oldCsv, string newCsv, bool hadBaseline)
     {
         if (!hadBaseline || newCsv.Length == 0) return [];
-        var known = Split(oldCsv).ToHashSet(StringComparer.OrdinalIgnoreCase);
-        return Split(newCsv).Where(x => !known.Contains(x)).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        // Sources spell names differently ("Veeam Service Provider Console" in KEV, "service provider console"
+        // from the CNA): compare letters and digits only and treat containment either way as the same product.
+        var known = Split(oldCsv).Select(Squash).Where(s => s.Length > 0).ToList();
+        return Split(newCsv)
+            .Where(x => Squash(x) is { Length: > 0 } n && !known.Any(k => k == n || k.Contains(n) || n.Contains(k)))
+            .Distinct(StringComparer.OrdinalIgnoreCase).ToList();
     }
+
+    private static string Squash(string s) => new(s.Where(char.IsLetterOrDigit).Select(char.ToLowerInvariant).ToArray());
 
     private static IEnumerable<string> Split(string csv) =>
         csv.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);

@@ -97,7 +97,9 @@ public sealed partial class LiveFeedViewModel : ViewModelBase
     [ObservableProperty] private bool _exploitedOnly;
     [ObservableProperty] private string _vendor = "";
     [ObservableProperty] private int _rangeIndex = 1;
-    [ObservableProperty] private string _search = "";
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(IsDateWindowActive))] private string _search = "";
+    /// <summary>The 24 h / 7 days / 30 days buttons apply unless a search is running (search covers all dates).</summary>
+    public bool IsDateWindowActive => string.IsNullOrWhiteSpace(Search);
     /// <summary>The "Show hidden" checkbox (remembered in settings): hidden CVEs and news appear with a "Hidden" tag so they can be unhidden.</summary>
     [ObservableProperty] private bool _showHidden;
     partial void OnShowHiddenChanged(bool value)
@@ -233,7 +235,9 @@ public sealed partial class LiveFeedViewModel : ViewModelBase
             ExploitedOnly: cves && ExploitedOnly,
             Vendor: string.IsNullOrWhiteSpace(Vendor) ? null : Vendor.Trim(),
             Search: string.IsNullOrWhiteSpace(Search) ? null : Search.Trim(),
-            Since: since, Limit: limit, Offset: offset, Sort: Sort, IncludeHidden: ShowHidden);
+            // A search looks through every date: you usually search for something you can't see in the window.
+            Since: string.IsNullOrWhiteSpace(Search) ? since : null,
+            Limit: limit, Offset: offset, Sort: Sort, IncludeHidden: ShowHidden);
     }
 
     private async Task<IReadOnlyList<FeedItemViewModel>> FetchCvesAsync(int offset, int limit, CancellationToken ct)

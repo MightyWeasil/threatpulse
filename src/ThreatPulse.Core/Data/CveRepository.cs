@@ -295,8 +295,16 @@ public sealed class CveRepository : ICveRepository
         FeedSort.Severity => "InKev DESC, (CvssScore IS NULL), CvssScore DESC, Published DESC, CveId DESC",
         FeedSort.Epss => "(Epss IS NULL), Epss DESC, Published DESC, CveId DESC",
         FeedSort.RecentlyUpdated => "LastModified DESC, CveId DESC",
-        _ => "Published DESC, CveId DESC",
+        // Newest = latest activity: publication or the day CISA added it to KEV.
+        _ => "MAX(Published, COALESCE(KevDateAdded, '')) DESC, CveId DESC",
     };
+
+    /// <summary>Changes that bring an older CVE back into the date-windowed feed.</summary>
+    private static readonly string[] RecentKinds =
+    [
+        nameof(CveChangeKind.AddedToKev), nameof(CveChangeKind.RansomwareUse), nameof(CveChangeKind.Rejected),
+        nameof(CveChangeKind.SeverityRaised), nameof(CveChangeKind.FixAvailable), nameof(CveChangeKind.ExploitReference),
+    ];
 
     private static List<string> BuildWhere(FeedQuery q, DynamicParameters p)
     {
@@ -313,7 +321,16 @@ public sealed class CveRepository : ICveRepository
             where.Add("instr(',' || lower(Vendors) || ',', ',' || lower(@vendor) || ',') > 0");
             p.Add("vendor", q.Vendor.Trim());
         }
-        if (q.Since is { } since) { where.Add("Published >= @since"); p.Add("since", DbConvert.ToDb(since)); }
+        if (q.Since is { } since)
+        {
+            // "Recent" means published, added to CISA KEV, or importantly changed in the window, so an old CVE
+            // that is newly exploited (or newly fixed/raised) still shows in the 24 h / 7 day / 30 day feed.
+            where.Add("(Published >= @since OR (InKev = 1 AND KevDateAdded >= @sinceDay) " +
+                      "OR CveId IN (SELECT CveId FROM cve_changes WHERE ChangedAt >= @since AND Kind IN @recentKinds))");
+            p.Add("since", DbConvert.ToDb(since));
+            p.Add("sinceDay", since.UtcDateTime.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture));
+            p.Add("recentKinds", RecentKinds);
+        }
         var fts = FtsQuery.Build(q.Search);
         if (fts is not null)
         {
