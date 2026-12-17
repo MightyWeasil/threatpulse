@@ -30,6 +30,15 @@ public interface ICveRepository
         => Task.FromResult<IReadOnlyList<VendorCount>>([]);
     /// <summary>Saves a recommended action (used by the AI fallback). Never overwrites a non-AI source.</summary>
     Task SetRecommendedActionAsync(string cveId, string action, string source, CancellationToken ct = default) => Task.CompletedTask;
+    Task SetHiddenAsync(string cveId, bool hidden, CancellationToken ct = default) => Task.CompletedTask;
+    /// <summary>Marks every CVE matching the query as read; returns how many changed.</summary>
+    Task<int> MarkAllReadAsync(FeedQuery query, CancellationToken ct = default) => Task.FromResult(0);
+    /// <summary>Recorded changes for one CVE, newest first.</summary>
+    Task<IReadOnlyList<CveChange>> GetChangesAsync(string cveId, CancellationToken ct = default) => Task.FromResult<IReadOnlyList<CveChange>>([]);
+    /// <summary>CVE ids with unseen changes (for the "Updated" tag), with the most important unseen change each.</summary>
+    Task<IReadOnlyDictionary<string, CveChange>> GetUnseenChangesAsync(IEnumerable<string> cveIds, CancellationToken ct = default)
+        => Task.FromResult<IReadOnlyDictionary<string, CveChange>>(new Dictionary<string, CveChange>());
+    Task MarkChangesSeenAsync(string cveId, CancellationToken ct = default) => Task.CompletedTask;
 }
 
 public sealed record VendorCount(string Vendor, int Count);
@@ -44,6 +53,8 @@ public interface INewsRepository
     Task<IReadOnlyList<NewsItem>> GetForCveAsync(string cveId, CancellationToken ct = default);
     Task SetSummaryAsync(long id, string summary, string tags, string model, IEnumerable<string> linkedCves, CancellationToken ct = default);
     Task MarkReadAsync(long id, bool read, CancellationToken ct = default);
+    Task SetHiddenAsync(long id, bool hidden, CancellationToken ct = default) => Task.CompletedTask;
+    Task<int> MarkAllReadAsync(FeedQuery query, CancellationToken ct = default) => Task.FromResult(0);
 }
 
 public interface IWatchlistRepository

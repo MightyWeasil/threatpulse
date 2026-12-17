@@ -95,3 +95,13 @@ Settings UI is split into one UserControl per section under `src/ThreatPulse.App
 SettingsViewModel stays one class but new logic goes into partial-class files `ViewModels/SettingsViewModel.<Area>.cs`.
 Agreed classes: `EmailNotifier` (Core/Alerts, MailKit; `SendAsync(Alert)`, `SendTestAsync()`), `FeedValidator` (Core/Feeds:
 `ValidateAsync(url)` → name + item count or error), `AlertSound` (App/Services, Windows PlaySound), `ClaudeCodeInstaller` (App/Services).
+
+## Round 4 (v0.4.0, Dec 2026) – BACKLOG.md "Next update" items 1–10
+New contracts (in code): `Alert.Changes`/`Alert.Id`, `CveChange` + `CveChangeKind` (Models.cs); `CveRecord.IsHidden`, `NewsItem.IsHidden`,
+`FeedQuery.IncludeHidden`; `ICveRepository.SetHiddenAsync/MarkAllReadAsync/GetChangesAsync/GetUnseenChangesAsync/MarkChangesSeenAsync`,
+`INewsRepository.SetHiddenAsync/MarkAllReadAsync` (default bodies – Data implements); `AppSettings.SettingsVersion/ModelsDirectory/ShowHidden`;
+`IModelStore.ChangeDirectoryAsync`.
+Ownership: Agent A = Core Data/Sync/Alerts/LocalAi(ModelStore)/Settings migrations/email HTML. Agent B = App CVE detail, Live feed, Exploited,
+alert-click navigation. Agent C = App Settings sections, first-run window, Report a bug (+ Core `Diagnostics/` folder).
+New agreed classes: `ChangeDetector` (Core/Sync), `SettingsMigrations` (Core), `BriefingEmailRenderer` (Core/Alerts, Markdown→safe HTML),
+`DiagnosticsCollector` + `Redactor` (Core/Diagnostics), `AiRoutingPanel` (App/Views/Settings).

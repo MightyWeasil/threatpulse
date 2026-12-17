@@ -48,6 +48,12 @@ public interface IModelStore
     void Delete(ModelInfo model);
     ModelInfo? ActiveModel { get; }
     void SetActive(ModelInfo model);
+    /// <summary>
+    /// Moves installed models to a new folder (copy, verify SHA-256, then delete the originals) or, with moveExisting=false,
+    /// just starts using the new (possibly empty) folder. Updates AppSettings.ModelsDirectory. Caller stops the engine first.
+    /// </summary>
+    Task ChangeDirectoryAsync(string newDirectory, bool moveExisting, IProgress<DownloadProgress>? progress, CancellationToken ct = default)
+        => throw new NotSupportedException();
 }
 
 public enum EngineState { Stopped, Starting, Ready, Failed, Paused }

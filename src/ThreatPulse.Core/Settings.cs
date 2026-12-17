@@ -47,6 +47,12 @@ public sealed class AppSettings
     public bool AutoCheckUpdates { get; set; } = true;
     public List<string> DisabledFeeds { get; set; } = [];
     public bool FirstRunComplete { get; set; }
+    /// <summary>Settings-file schema version; null/old values trigger one-time migrations on load (see SettingsMigrations).</summary>
+    public int? SettingsVersion { get; set; }
+    /// <summary>Where AI models are stored; null = default (%LOCALAPPDATA%\ThreatPulse\models).</summary>
+    public string? ModelsDirectory { get; set; }
+    /// <summary>Live feed "Show hidden" checkbox.</summary>
+    public bool ShowHidden { get; set; }
     /// <summary>User-added RSS/Atom feeds (in addition to DefaultFeeds.News). Disabling uses DisabledFeeds by name.</summary>
     public List<CustomFeed> CustomFeeds { get; set; } = [];
     /// <summary>Play a sound when an alert notification appears.</summary>

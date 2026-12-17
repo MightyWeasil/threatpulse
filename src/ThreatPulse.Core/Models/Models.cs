@@ -50,6 +50,8 @@ public sealed class CveRecord
     public string? RecommendedActionSource { get; set; }
     /// <summary>Per affected product: first fixed version and/or KB article. Stored as JSON in the database.</summary>
     public List<FixedVersion> FixedVersions { get; set; } = [];
+    /// <summary>Hidden from the Live feed and Exploited now (until unhidden, or until it newly enters KEV).</summary>
+    public bool IsHidden { get; set; }
 }
 
 /// <summary>Fix information for one affected product. FixedIn = first non-affected version; Kb = e.g. "KB5071234".</summary>
@@ -70,6 +72,7 @@ public sealed class NewsItem
     public string? SummaryModel { get; set; }
     public bool IsRead { get; set; }
     public IReadOnlyList<string> LinkedCves { get; set; } = [];
+    public bool IsHidden { get; set; }
 }
 
 public enum WatchKind { Vendor, Product, Keyword }
@@ -91,7 +94,28 @@ public sealed class Briefing
 
 public enum AlertKind { ExploitedWatchlist, CriticalWatchlist, HighEpss, BigNews, DailyBriefing }
 
-public sealed record Alert(AlertKind Kind, string Title, string Body, string? CveId = null, long? NewsId = null);
+public sealed record Alert(AlertKind Kind, string Title, string Body, string? CveId = null, long? NewsId = null)
+{
+    /// <summary>What triggered this alert (empty for news/briefing alerts or brand-new CVEs).</summary>
+    public IReadOnlyList<CveChange> Changes { get; init; } = [];
+    /// <summary>Stable id so the inbox, toasts and the CVE page can refer to the same alert.</summary>
+    public string Id { get; init; } = Guid.NewGuid().ToString("N");
+}
+
+/// <summary>Kinds of tracked CVE changes, most important first.</summary>
+public enum CveChangeKind
+{
+    AddedToKev, RansomwareUse, Rejected, SeverityRaised, FixAvailable, RecommendedActionChanged, NewWatchlistProduct,
+    EpssRose, ExploitReference, DescriptionChanged, NewReferences, RelatedNews, SeverityLowered, Other,
+}
+
+/// <summary>One recorded change to a CVE: field, old → new, where it came from and when.</summary>
+public sealed record CveChange(string CveId, CveChangeKind Kind, string Field, string? OldValue, string? NewValue, string Source, DateTimeOffset ChangedAt)
+{
+    public long Id { get; init; }
+    /// <summary>Set once the user has seen it on the CVE page.</summary>
+    public bool Seen { get; init; }
+}
 
 /// <summary>A row in the Live feed: either a CVE or a news item.</summary>
 public sealed record FeedEntry(DateTimeOffset When, CveRecord? Cve, NewsItem? News)
@@ -111,7 +135,9 @@ public sealed record FeedQuery(
     int Offset = 0,
     /// <summary>When set, only these severities are returned (any combination); overrides MinSeverity.</summary>
     IReadOnlySet<Severity>? Severities = null,
-    FeedSort Sort = FeedSort.Newest);
+    FeedSort Sort = FeedSort.Newest,
+    /// <summary>Include hidden CVEs/news (the "Show hidden" checkbox).</summary>
+    bool IncludeHidden = false);
 
 /// <summary>Live feed ordering.</summary>
 public enum FeedSort
